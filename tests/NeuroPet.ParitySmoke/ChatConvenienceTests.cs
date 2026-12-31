@@ -41,6 +41,27 @@ static partial class Program
             "speech chunking keeps long words and surrogate pairs intact");
         Check(SpeechServices.ReplyChunks(line).Single() == line, "short responses and exact test phrase remain intact");
 
+        int localRequests = 0;
+        using var unslothHttp = new HttpClient(new DownloadFixture(request =>
+        {
+            Check(request.RequestUri!.ToString() == "http://127.0.0.1:8888/v1/chat/completions" &&
+                request.Headers.Authorization?.Parameter == fixture, "hands-free chat sends only to fixed local Unsloth with synthetic token");
+            using var body = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            var messages = body.RootElement.GetProperty("messages");
+            Check(messages.GetArrayLength() == (++localRequests == 2 ? 4 : 2), "hands-free local history follows the selected model");
+            Check(!body.RootElement.GetRawText().Contains("image_url"), "automatic local chat never sends a screen capture");
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+                { Content = new StringContent("""{"choices":[{"message":{"content":"Test response"}}]}""") };
+        }));
+        var handsFree = new HandsFreeUnsloth(unslothHttp);
+        Check(await handsFree.Ask("local-a", fixture, "Test pet", "Synthetic hello", default) == "Test response",
+            "hands-free transcript gets a real reply without a chat window");
+        await handsFree.Ask("local-a", fixture, "Test pet", "Synthetic follow-up", default);
+        await handsFree.Ask("local-b", fixture, "Test pet", "Synthetic model change", default);
+        handsFree.Clear();
+        await handsFree.Ask("local-b", fixture, "Test pet", "Synthetic reset", default);
+        Check(localRequests == 4, "hands-free chat can clear history and change models");
+
         int probes = 0, starts = 0;
         using var cold = new HttpClient(new DownloadFixture(request =>
         {

@@ -55,3 +55,5 @@ Install replacements via **Updates and assets**. Close other copies before resta
 The cross-platform tests use a simulated GitHub release and disposable signing key. Real GitHub upload and Ubuntu execution require a configured runner and a manual dispatch. For Windows integration use a full developer checkout with the local assets, build NeuroPet.sln in Release, then run `tests/setup_smoke.ps1 -Archive <path-to-EvilPet-Assets.zip>` and `tests/native_update_smoke.ps1`. The tests use isolated profiles and an independent update fixture.
 
 For an exact local voice diagnostic, enter /say I will dominate the world in model chat. Long replies are read in bounded chunks. Generated speech uses the same Windows media path as recorded voice lines.
+
+Hands-free local chat: install Whisper, choose and remember the local Unsloth model and token once, then select Voice > Microphone mode > Whenever Evil Pet runs - auto-chat with local Unsloth. The mode is opt-in, transcribes locally, automatically sends text only to loopback Studio, and speaks the response without any chat window. Use Stop mic or lock Windows to suspend listening. No hosted fallback or screenshots.

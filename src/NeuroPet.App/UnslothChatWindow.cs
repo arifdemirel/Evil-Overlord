@@ -181,6 +181,7 @@ public sealed class UnslothChatWindow : Window
             RememberToken();
             using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(request.Token));
             request.Token.ThrowIfCancellationRequested();
+            _onModelChanged(model);
             var reply = json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
             if (string.IsNullOrWhiteSpace(reply)) throw new InvalidOperationException("The model returned an empty response.");
             _messages.Add(new Dictionary<string, string> { ["role"] = "user", ["content"] = prompt });

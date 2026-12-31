@@ -7,7 +7,7 @@ namespace NeuroPet.Core;
 public enum FrameMode { Smooth, WalkingOnly, Original }
 
 public enum MicrophoneConsent { Ask, Allowed, Denied }
-public enum MicrophoneMode { PushToTalk, ChatReview, ChatAutoSend, AlwaysReview }
+public enum MicrophoneMode { PushToTalk, ChatReview, ChatAutoSend, AlwaysReview, AlwaysUnslothAutoSend }
 public enum AddressStyle { RememberedName, Original, Swarm, Boss, Human, Custom }
 
 public sealed record PetPlace(string Character, string Monitor, double X, double Y, string Accessory, bool Climbing);

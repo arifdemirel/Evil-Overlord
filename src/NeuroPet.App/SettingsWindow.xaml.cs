@@ -194,7 +194,7 @@ public partial class SettingsWindow : Window
         DictationKeyBox.ItemsSource = DictationShortcut.Choices;
         DictationKeyBox.SelectedItem = DictationShortcut.Normalize(settings.DictationKey);
         DictationKeyBox.IsEnabled = persist;
-        MicrophoneModeBox.SelectedIndex = Math.Clamp((int)settings.MicMode, 0, 3);
+        MicrophoneModeBox.SelectedIndex = Math.Clamp((int)settings.MicMode, 0, 4);
         void UpdateDesktopShortcut()
         {
             MicrophoneModeBox.IsEnabled = persist && MicAccessBox.SelectedIndex == 1;
@@ -265,13 +265,15 @@ public partial class SettingsWindow : Window
 
     private void OnSave(object sender, RoutedEventArgs e)
     {
-        var micMode = _persist && MicAccessBox.SelectedIndex == 1 && MicrophoneModeBox.SelectedIndex is >= 0 and <= 3
+        var micMode = _persist && MicAccessBox.SelectedIndex == 1 && MicrophoneModeBox.SelectedIndex is >= 0 and <= 4
             ? (MicrophoneMode)MicrophoneModeBox.SelectedIndex : MicrophoneMode.PushToTalk;
         if (_persist && micMode != MicrophoneMode.PushToTalk &&
             (micMode != _settings.MicMode || _settings.MicrophoneAccess != MicrophoneConsent.Allowed))
         {
             var detail = micMode == MicrophoneMode.ChatAutoSend
                 ? "Recognized speech can send automatically to the focused chat, including its configured model provider. Existing typed drafts are never sent automatically."
+                : micMode == MicrophoneMode.AlwaysUnslothAutoSend
+                    ? "Listening continues while Evil Pet runs. Each recognized utterance is sent automatically only to the saved local Unsloth Studio model at 127.0.0.1:8888, even when no chat is open. Do not use this mode around people who have not agreed to be heard."
                 : micMode == MicrophoneMode.AlwaysReview
                     ? "Listening continues while Evil Pet runs, even when no chat is open. Recognized speech opens a draft for review; it is not sent automatically."
                     : "Listening continues only while a chat is open and recognized speech is inserted for review.";

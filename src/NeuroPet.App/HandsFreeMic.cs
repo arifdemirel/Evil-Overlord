@@ -18,6 +18,9 @@ internal sealed class HandsFreeMic : IDisposable
     private readonly Func<MicrophoneMode> _mode;
     private readonly Func<bool> _permitted, _speaking;
     private readonly Action _openChat, _disable;
+    private readonly Func<bool> _localReady;
+    private readonly Func<string, CancellationToken, Task> _localChat;
+    private long _localRetry;
     private readonly DispatcherTimer _tick = new() { Interval = TimeSpan.FromMilliseconds(300) };
     private HandsFreeCapture? _capture;
     private ChatInput.Target? _captureTarget;
@@ -31,7 +34,8 @@ internal sealed class HandsFreeMic : IDisposable
     internal static bool MicrophoneReserved { get; private set; }
 
     internal HandsFreeMic(Window owner, Func<MicrophoneMode> mode, Func<bool> permitted,
-        Func<bool> speaking, Action openChat, Action disable)
+        Func<bool> speaking, Action openChat, Action disable,
+        Func<bool> localReady, Func<string, CancellationToken, Task> localChat)
     {
         _owner = owner;
         _mode = mode;
@@ -39,6 +43,8 @@ internal sealed class HandsFreeMic : IDisposable
         _speaking = speaking;
         _openChat = openChat;
         _disable = disable;
+        _localReady = localReady;
+        _localChat = localChat;
         _tick.Tick += async (_, _) => await RefreshAsync();
         _tick.Start();
     }
@@ -66,7 +72,19 @@ internal sealed class HandsFreeMic : IDisposable
             _lastMode = mode;
         }
         var target = ChatInput.Current;
-        bool always = mode == MicrophoneMode.AlwaysReview;
+        bool always = mode is MicrophoneMode.AlwaysReview or MicrophoneMode.AlwaysUnslothAutoSend;
+        if (mode == MicrophoneMode.AlwaysUnslothAutoSend && !_localReady())
+        {
+            StopCapture();
+            SetStatus("Hands-free Unsloth: choose a model and remember its token once");
+            return;
+        }
+        if (mode == MicrophoneMode.AlwaysUnslothAutoSend && Environment.TickCount64 < _localRetry)
+        {
+            if (_capture != null) _capture.Suppressed = true;
+            SetStatus("Hands-free Unsloth: model unavailable; check Studio");
+            return;
+        }
         if (!always && target == null)
         {
             StopCapture();
@@ -143,7 +161,7 @@ internal sealed class HandsFreeMic : IDisposable
         SetStatus(_transcribing != null ? "Hands-free mic: transcribing locally" :
             _pendingDraft != null ? "Hands-free mic: draft waiting for chat" :
             paused ? "Hands-free mic: paused during playback" :
-            _capture.Capturing ? "Hands-free mic: listening" : "Hands-free mic: starting");
+            _capture.Capturing ? (mode == MicrophoneMode.AlwaysUnslothAutoSend ? "Hands-free Unsloth: listening (auto-send)" : "Hands-free mic: listening") : "Hands-free mic: starting");
     }
 
     private async void Recognize(byte[] wave, long generation)
@@ -152,7 +170,7 @@ internal sealed class HandsFreeMic : IDisposable
         if (_disposed || generation != _generation || !_permitted() || _transcribing != null ||
             _pendingDraft != null || _speaking() || mode == MicrophoneMode.PushToTalk) return;
         var target = ChatInput.Current;
-        bool always = mode == MicrophoneMode.AlwaysReview;
+        bool always = mode is MicrophoneMode.AlwaysReview or MicrophoneMode.AlwaysUnslothAutoSend;
         if (!always && (target == null || !ReferenceEquals(target, _captureTarget))) return;
         bool maySend = mode == MicrophoneMode.ChatAutoSend && target?.Owner.IsActive == true &&
             string.IsNullOrWhiteSpace(target.Prompt.Text);
@@ -165,6 +183,20 @@ internal sealed class HandsFreeMic : IDisposable
             if (_disposed || request.IsCancellationRequested || generation != _generation || !_permitted() || _mode() != mode)
                 return;
             if (string.IsNullOrWhiteSpace(text) || text.Equals("[BLANK_AUDIO]", StringComparison.OrdinalIgnoreCase)) return;
+            if (mode == MicrophoneMode.AlwaysUnslothAutoSend)
+            {
+                if (!_localReady()) return;
+                SetStatus("Hands-free Unsloth: waiting for the local model");
+                try { await _localChat(text, request.Token); }
+                catch (OperationCanceledException) when (request.IsCancellationRequested) { }
+                catch
+                {
+                    // Never retry or forward a transcript to an alternate provider.
+                    _localRetry = Environment.TickCount64 + 15000;
+                    SetStatus("Hands-free Unsloth: model unavailable; check Studio");
+                }
+                return;
+            }
             if (!always && !ReferenceEquals(target, ChatInput.Current)) return;
             if (target == null || !target.Owner.IsVisible)
             {

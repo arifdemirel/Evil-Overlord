@@ -394,6 +394,7 @@
                         <ComboBoxItem Content="Chat open – review recognized text" />
                         <ComboBoxItem Content="Chat open – auto-send when focused" />
                         <ComboBoxItem Content="Whenever Evil Pet runs – review text" />
+                        <ComboBoxItem Content="Whenever Evil Pet runs - auto-chat with local Unsloth" />
                     </ComboBox>
                     <TextBlock FontSize="11" Foreground="DimGray" Text="Hands-free modes use speech detection and local Whisper only. Audio stays in memory. A Stop mic indicator is shown, and listening stops on session lock or app exit. Auto-send only sends to the focused chat when its input is empty." TextWrapping="Wrap" Margin="0,0,0,6" />
                     <TextBlock Text="Push-to-talk key" Margin="0,4,0,3"/>
