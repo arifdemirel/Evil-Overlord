@@ -47,6 +47,10 @@ static partial class Program
             "Unsloth keeps the selected personality but requests first-person spoken dialogue");
         Check(HandsFreeUnsloth.SpokenReply("*Eviling grins* I'm here, and I'm *very* excited.") ==
             "I'm here, and I'm *very* excited.", "Unsloth strips obvious third-person stage directions without deleting spoken emphasis");
+        Check(HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("not a topic restriction") &&
+            HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("mature subjects") &&
+            HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("normal boundaries"),
+            "first-person style preserves personality and appropriate mature discussion");
         int localRequests = 0;
         using var unslothHttp = new HttpClient(new DownloadFixture(request =>
         {

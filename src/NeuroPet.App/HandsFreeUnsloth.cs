@@ -18,10 +18,11 @@ internal sealed class HandsFreeUnsloth
     internal HandsFreeUnsloth(HttpClient? client = null) => _client = client ?? Local;
 
     internal static string SpokenPersona(string personality) => personality +
-        "\nSpeak directly as the character in first person (I, me, my). Address the user as you. " +
-        "Never narrate yourself in third person, refer to yourself by name as though you were someone else, " +
-        "or describe your actions with stage directions, asterisks, or roleplay narration. " +
-        "Output only natural spoken dialogue, staying in character. If asked who you are, say I am and your name.";
+        "\nDialogue style preference: speak naturally in first person (I, me, my) and address the user as you. " +
+        "Avoid narrating your own actions in third person or writing action-only stage directions. " +
+        "Keep the character's existing personality, the user's chosen topic, and the natural tone of the conversation. " +
+        "This is a style preference, not a topic restriction: appropriate mature subjects and frank language can be discussed directly. " +
+        "Follow the model's normal boundaries. If asked who you are, say I am and your name.";
 
     // A local model may still insert obvious third-person action tags despite
     // its system prompt. Keep actual speech, including ordinary emphasis.
