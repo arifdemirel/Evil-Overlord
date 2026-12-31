@@ -370,6 +370,7 @@
                         <ComboBoxItem Content="Windows" />
                         <ComboBoxItem Content="Live Voice · localhost 18601" />
                         <ComboBoxItem Content="NeoTTS · configured server" />
+                        <ComboBoxItem Content="Live Voice - GPU waveform (CPU fallback)" />
                     </ComboBox>
                     <StackPanel x:Name="NeoVoiceNames" Margin="0,0,0,8">
                         <TextBlock Text="NeoTTS Neuro voice name"/>

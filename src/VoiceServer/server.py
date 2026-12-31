@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""The voice for lines the pets make up themselves: a small local server on the processor (never the graphics card, never the internet).
+"""The voice for lines the pets make up themselves: a local CPU server with optional isolated GPU waveform decoding (never the internet).
 
 Same addresses as NeoTTS: GET /health, GET /v1/voices, POST /v1/audio/speech {"input", "voice"} -> wav, POST /v1/system/prepare-exit.
 python server.py [--port 18601] [--parent <process id>] [--idle <minutes>]     It ends by itself when the pet is gone or nobody needed it for a while.
@@ -41,9 +41,12 @@ class Voices:
             self.meaning, voices = nets[0].result(), [n.result() for n in nets[1:]]
         self.who = dict(zip(names, voices))
 
-    def say(self, name, text):
+    def say(self, name, text, prefer_gpu=False):
         import numpy as np
         v, c, out, spent = self.who[name], self.c, [], [0, 0, 0]
+        jobs, backend = [], "cpu"
+        if not prefer_gpu and "gpu_wave" in sys.modules:
+            sys.modules["gpu_wave"].stop_worker()
         text = re.sub(r'（[^）]*）|\([^)]*\)', '', text)           # what she does is not read aloud
         text = re.sub(r"[^\w\s，。？！,.?!:：—…、；;～~'’%°+\-&「」『』《》]+", ' ', text).replace('_', ' ')
         english = c.english(text)
@@ -55,10 +58,29 @@ class Voices:
             phones, means = c.read(part, self.meaning); t.append(time.time())
             tokens = v.say(phones, means); t.append(time.time())
             if not len(tokens): continue
-            x = v.wave(tokens, phones); t.append(time.time())
-            out += [x / max(1.0, float(np.abs(x).max())), np.zeros(int(v.rate * 0.3), 'f4')]
-            for i in range(3): spent[i] += t[i + 1] - t[i]
-        if not out: return None
+            if prefer_gpu:
+                jobs.append((tokens, phones, c.rnd.standard_normal((1, 192, 2 * len(tokens)), 'f4')))
+                spent[0] += t[1] - t[0]
+                spent[1] += t[2] - t[1]
+            else:
+                x = v.wave(tokens, phones); t.append(time.time())
+                out += [x / max(1.0, float(np.abs(x).max())), np.zeros(int(v.rate * 0.3), 'f4')]
+                for i in range(3): spent[i] += t[i + 1] - t[i]
+        if jobs:
+            from gpu_wave import try_render
+            begin = time.time()
+            try:
+                waves = try_render(v.sound_path, v.f["who"], jobs)
+            except Exception:
+                waves = None
+            if waves is None:
+                waves = [v.wave(tokens, phones, noise) for tokens, phones, noise in jobs]
+            else:
+                backend = "gpu"
+            spent[2] += time.time() - begin
+            for x in waves:
+                out += [x / max(1.0, float(np.abs(x).max())), np.zeros(int(v.rate * 0.3), 'f4')]
+        if not out: return None, backend
         x = np.concatenate(out)
         x = x * (LOUD / max(1e-4, float(np.sqrt(np.mean(np.square(x))))))
         x = x * min(1.0, 0.97 / max(1e-4, float(np.abs(x).max())))
@@ -66,15 +88,17 @@ class Voices:
         with wave.open(f, 'wb') as w:
             w.setnchannels(1); w.setsampwidth(2); w.setframerate(v.rate); w.writeframes((x * 32767).astype('<i2').tobytes())
         log('%s: %.1f s of voice in %.1f s (text %.2f, words %.2f, sound %.2f)' % (name, len(x) / v.rate, sum(spent), *spent))
-        return f.getvalue()
+        return f.getvalue(), backend
 
 
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *x): pass
-    def reply(self, code, body, kind='application/json; charset=utf-8'):
+    def reply(self, code, body, kind='application/json; charset=utf-8', backend=None):
         if not isinstance(body, bytes): body = json.dumps(body, ensure_ascii=False).encode('utf-8')
         try:
-            self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(body))); self.end_headers()
+            self.send_response(code); self.send_header('Content-Type', kind); self.send_header('Content-Length', str(len(body)))
+            if backend: self.send_header('X-EvilPet-Waveform', backend)
+            self.end_headers()
             self.wfile.write(body)
         except OSError: pass                                      # nobody waits for the answer any more
 
@@ -98,11 +122,11 @@ class Handler(BaseHTTPRequestHandler):
             if name not in voice.who: return self.reply(400, {'detail': 'no such voice'})
             state['busy'] += 1
             try:
-                with one: wav = voice.say(name, text)
+                with one: wav, backend = voice.say(name, text, q.get("waveform") == "gpu")
             finally:
                 state['busy'] -= 1
                 last = time.time()
-            if wav: self.reply(200, wav, 'audio/wav')
+            if wav: self.reply(200, wav, 'audio/wav', backend)
             else: self.reply(400, {'detail': 'nothing to say'})
         except Exception:
             log(traceback.format_exc())

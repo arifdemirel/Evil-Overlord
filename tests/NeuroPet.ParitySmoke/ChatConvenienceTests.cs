@@ -41,6 +41,12 @@ static partial class Program
             "speech chunking keeps long words and surrogate pairs intact");
         Check(SpeechServices.ReplyChunks(line).Single() == line, "short responses and exact test phrase remain intact");
 
+        Check(HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("first person") &&
+            HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("Be Evil") &&
+            HandsFreeUnsloth.SpokenPersona("Be Evil").Contains("stage directions"),
+            "Unsloth keeps the selected personality but requests first-person spoken dialogue");
+        Check(HandsFreeUnsloth.SpokenReply("*Eviling grins* I'm here, and I'm *very* excited.") ==
+            "I'm here, and I'm *very* excited.", "Unsloth strips obvious third-person stage directions without deleting spoken emphasis");
         int localRequests = 0;
         using var unslothHttp = new HttpClient(new DownloadFixture(request =>
         {
@@ -50,6 +56,7 @@ static partial class Program
             var messages = body.RootElement.GetProperty("messages");
             Check(messages.GetArrayLength() == (++localRequests == 2 ? 4 : 2), "hands-free local history follows the selected model");
             Check(!body.RootElement.GetRawText().Contains("image_url"), "automatic local chat never sends a screen capture");
+            Check(messages[0].GetProperty("content").GetString()!.Contains("first person"), "automatic Unsloth uses first-person speech instructions");
             return new HttpResponseMessage(System.Net.HttpStatusCode.OK)
                 { Content = new StringContent("""{"choices":[{"message":{"content":"Test response"}}]}""") };
         }));
@@ -61,6 +68,20 @@ static partial class Program
         handsFree.Clear();
         await handsFree.Ask("local-b", fixture, "Test pet", "Synthetic reset", default);
         Check(localRequests == 4, "hands-free chat can clear history and change models");
+
+        using var gpu = new HttpClient(new DownloadFixture(request =>
+        {
+            using var json = System.Text.Json.JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            Check(request.RequestUri!.Host == "127.0.0.1" && request.RequestUri.Port == 18601 &&
+                json.RootElement.GetProperty("waveform").GetString() == "gpu", "GPU waveform preference stays on the local voice API");
+            byte[] wave = new byte[44];
+            "RIFF"u8.CopyTo(wave); "WAVE"u8.CopyTo(wave.AsSpan(8));
+            var result = new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new ByteArrayContent(wave) };
+            result.Headers.Add("X-EvilPet-Waveform", "cpu");
+            return result;
+        }));
+        Check((await SpeechServices.Speak("Test", "evil", true, default, gpu, gpuWaveform: true)).Length == 44,
+            "GPU preference accepts a valid CPU fallback response");
 
         int probes = 0, starts = 0;
         using var cold = new HttpClient(new DownloadFixture(request =>

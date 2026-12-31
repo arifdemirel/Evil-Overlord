@@ -57,7 +57,8 @@ class Voice:
         self.f = {k: f[k] for k in f.files}
         self.rate, self.top_k, self.heat = int(self.f['rate']), int(self.f['top_k']), float(self.f['temperature'])
         self.gpt = network('%s/%s_gpt.onnx' % (DATA, name), 2, True)      # more threads only get in each other's way
-        self.sound = network('%s/%s_sound.onnx' % (DATA, name), 4)
+        self.sound_path = '%s/%s_sound.onnx' % (DATA, name)
+        self.sound = network(self.sound_path, 4)
         self.layers = [(i.name, i.shape) for i in self.gpt.get_inputs()][3:]
 
     def start(self, phones, meaning, room):

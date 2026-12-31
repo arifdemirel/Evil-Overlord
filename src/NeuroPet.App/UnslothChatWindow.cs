@@ -172,7 +172,7 @@ public sealed class UnslothChatWindow : Window
         {
             string? image = null; if (includeScreen) { var bounds = System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(this).Handle).Bounds; WindowState = System.Windows.WindowState.Minimized; try { await Task.Delay(300, request.Token); image = await Task.Run(() => CaptureScreen(bounds), request.Token); request.Token.ThrowIfCancellationRequested(); } finally { if (!_closing.IsCancellationRequested) { WindowState = System.Windows.WindowState.Normal; Activate(); } } }
             var messages = new List<object>(_messages);
-            messages.Insert(0, new Dictionary<string, string> { ["role"] = "system", ["content"] = _personality(prompt) });
+            messages.Insert(0, new Dictionary<string, string> { ["role"] = "system", ["content"] = HandsFreeUnsloth.SpokenPersona(_personality(prompt)) });
             if (image == null) messages.Add(new { role = "user", content = (object)prompt }); else messages.Add(new { role = "user", content = (object)new object[] { new { type = "text", text = prompt }, new { type = "image_url", image_url = new { url = "data:image/jpeg;base64," + image } } } });
             using var apiRequest = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:8888/v1/chat/completions") { Content = JsonContent.Create(new { model, messages, stream = false }) };
             if (!string.IsNullOrWhiteSpace(_token.Password)) apiRequest.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _token.Password);
@@ -183,6 +183,7 @@ public sealed class UnslothChatWindow : Window
             request.Token.ThrowIfCancellationRequested();
             _onModelChanged(model);
             var reply = json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+            if (reply != null) reply = HandsFreeUnsloth.SpokenReply(reply);
             if (string.IsNullOrWhiteSpace(reply)) throw new InvalidOperationException("The model returned an empty response.");
             _messages.Add(new Dictionary<string, string> { ["role"] = "user", ["content"] = prompt });
             _messages.Add(new Dictionary<string, string> { ["role"] = "assistant", ["content"] = reply });

@@ -186,7 +186,7 @@ public partial class SettingsWindow : Window
             ExamplesText.Text = selected.Examples;
         };
         PersonaRole.SelectedItem = PetResources.Speaker(settings.Character);
-        EngineBox.SelectedIndex = settings.VoiceEngine switch { "CPU" => 1, "NeoTTS" => 2, _ => 0 };
+        EngineBox.SelectedIndex = settings.VoiceEngine switch { "CPU" => 1, "NeoTTS" => 2, "GPUWaveform" => 3, _ => 0 };
         VoiceFallbackBox.IsChecked = settings.UseWindowsVoiceFallback;
         NeoVoiceNames.IsEnabled = EngineBox.SelectedIndex == 2;
         EngineBox.SelectionChanged += (_, _) => NeoVoiceNames.IsEnabled = EngineBox.SelectedIndex == 2;
@@ -379,7 +379,7 @@ public partial class SettingsWindow : Window
         _settings.Birthday = birthday;
         _settings.BedHour = BedBox.SelectedIndex - 1;
         _settings.Typewriter = TypewriterBox.IsChecked == true;
-        _settings.VoiceEngine = EngineBox.SelectedIndex switch { 1 => "CPU", 2 => "NeoTTS", _ => "Windows" };
+        _settings.VoiceEngine = EngineBox.SelectedIndex switch { 1 => "CPU", 2 => "NeoTTS", 3 => "GPUWaveform", _ => "Windows" };
         _settings.UseWindowsVoiceFallback = VoiceFallbackBox.IsChecked == true;
         if (_persist) _settings.MicrophoneAccess = MicAccessBox.SelectedIndex switch
             { 1 => MicrophoneConsent.Allowed, 2 => MicrophoneConsent.Denied, _ => MicrophoneConsent.Ask };
@@ -519,12 +519,12 @@ public partial class SettingsWindow : Window
 
     private async void OnCheckVoiceService(object sender, RoutedEventArgs e)
     {
-        if (EngineBox.SelectedIndex is not (1 or 2))
+        if (EngineBox.SelectedIndex is not (1 or 2 or 3))
         {
             VoiceServiceStatus.Text = "Windows speech is not a Neuro or Evil character voice. Recorded lines can still be used.";
             return;
         }
-        bool cpu = EngineBox.SelectedIndex == 1;
+        bool cpu = EngineBox.SelectedIndex is 1 or 3;
         VoiceCheckButton.IsEnabled = false;
         VoiceServiceStatus.Text = "Checking the selected local service...";
         try
@@ -538,7 +538,9 @@ public partial class SettingsWindow : Window
                 string.IsNullOrWhiteSpace(NeoNeuronBox.Text) ? "neuro" : NeoNeuronBox.Text.Trim(),
                 string.IsNullOrWhiteSpace(NeoEvilBox.Text) ? "evil" : NeoEvilBox.Text.Trim() };
             var missing = selected.Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !voices.Contains(n, StringComparer.OrdinalIgnoreCase)).ToArray();
-            VoiceServiceStatus.Text = missing.Length == 0 ? "Both character voice names are available. Sound quality has not been tested."
+            VoiceServiceStatus.Text = missing.Length == 0 ? EngineBox.SelectedIndex == 3
+                ? "Character voices available. GPU waveform uses a free NVIDIA GPU when supported; otherwise CPU."
+                : "Both character voice names are available. Sound quality has not been tested."
                 : $"Missing voice(s): {string.Join(", ", missing)}. Check the optional service installation.";
         }
         catch

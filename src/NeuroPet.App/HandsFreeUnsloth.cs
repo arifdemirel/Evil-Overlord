@@ -17,6 +17,17 @@ internal sealed class HandsFreeUnsloth
     private long _generation;
     internal HandsFreeUnsloth(HttpClient? client = null) => _client = client ?? Local;
 
+    internal static string SpokenPersona(string personality) => personality +
+        "\nSpeak directly as the character in first person (I, me, my). Address the user as you. " +
+        "Never narrate yourself in third person, refer to yourself by name as though you were someone else, " +
+        "or describe your actions with stage directions, asterisks, or roleplay narration. " +
+        "Output only natural spoken dialogue, staying in character. If asked who you are, say I am and your name.";
+
+    // A local model may still insert obvious third-person action tags despite
+    // its system prompt. Keep actual speech, including ordinary emphasis.
+    internal static string SpokenReply(string answer) => System.Text.RegularExpressions.Regex.Replace(answer,
+        @"(?i)\*{1,2}\s*(?:Eviling|Evil|Neuro(?:n)?|Weuron|Tutel(?:ing)?|she|he|they)\b[^*\r\n]*\*{1,2}", "").Trim();
+
     internal void Clear() { _history.Clear(); _model = ""; _generation++; }
 
     internal async Task<string> Ask(string model, string token, string personality, string prompt, CancellationToken ct)
@@ -26,7 +37,7 @@ internal sealed class HandsFreeUnsloth
             throw new ArgumentException("Select the saved local Unsloth model and token.");
         if (_model != model) { Clear(); _model = model; }
         long generation = _generation;
-        var messages = new List<Dictionary<string, string>> { new() { ["role"] = "system", ["content"] = personality } };
+        var messages = new List<Dictionary<string, string>> { new() { ["role"] = "system", ["content"] = SpokenPersona(personality) } };
         messages.AddRange(_history);
         messages.Add(new() { ["role"] = "user", ["content"] = prompt });
         using var request = new HttpRequestMessage(HttpMethod.Post, "http://127.0.0.1:8888/v1/chat/completions")
@@ -36,6 +47,7 @@ internal sealed class HandsFreeUnsloth
         response.EnsureSuccessStatusCode();
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
         string? reply = json.RootElement.GetProperty("choices")[0].GetProperty("message").GetProperty("content").GetString();
+        if (reply != null) reply = SpokenReply(reply);
         ct.ThrowIfCancellationRequested();
         if (generation != _generation) throw new OperationCanceledException();
         if (string.IsNullOrWhiteSpace(reply)) throw new InvalidOperationException("Local model returned no response.");

@@ -81,6 +81,7 @@ try
             app.CreateEntryFromFile(script, "native/voice-server/" + Path.GetFileName(script));
         app.CreateEntryFromFile("quick_start.bat", "quick_start.bat");
         app.CreateEntryFromFile("tools/native_update.ps1", "tools/native_update.ps1");
+        app.CreateEntryFromFile("tools/Install-VoiceGpu.ps1", "tools/Install-VoiceGpu.ps1");
         using var instructions = new StreamWriter(app.CreateEntry("START HERE.txt").Open());
         instructions.WriteLine("Evil Pet " + version + (preview ? " (offline preview)" : ""));
         instructions.WriteLine("Extract this entire folder to a writable location. Run quick_start.bat.");
@@ -97,7 +98,7 @@ try
                     source.CreateEntryFromFile(file, relative);
             }
         foreach (string file in new[] { "LICENSE", "DISTRIBUTION.md", "RELEASES.md", "quick_start.bat", "global.json",
-            "tools/native_update.ps1", "tools/ubuntu-runner.sh", ".github/actionlint.yaml", ".github/workflows/windows-release.yml" })
+            "tools/native_update.ps1", "tools/Install-VoiceGpu.ps1", "tools/ubuntu-runner.sh", ".github/actionlint.yaml", ".github/workflows/windows-release.yml" })
             source.CreateEntryFromFile(file, file);
     }
     var bytes = File.ReadAllBytes(update);

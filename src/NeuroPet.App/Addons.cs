@@ -54,6 +54,7 @@ internal partial record Addon(string Name, string Folder, string Executable, str
 
             var root = string.IsNullOrWhiteSpace(Services.NeoFolder) ? Location : Services.NeoFolder;
             info.Environment["CPU_VOICE_DATA"] = Path.Combine(root, "cpu_voice");
+            info.Environment["EVILPET_GPU_RUNTIME"] = Path.Combine(Location, "gpu_runtime");
             info.Environment["NEOTTS_ROOT"] = Path.Combine(root, "neo-tts");
         }
         else args = ["-m", Path.Combine(Location, "ggml-small-q5_1.bin"), "--host", "127.0.0.1",

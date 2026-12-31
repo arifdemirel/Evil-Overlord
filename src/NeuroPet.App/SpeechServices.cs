@@ -128,9 +128,9 @@ internal static class SpeechServices
         }
     }
 
-    internal static async Task<byte[]> Speak(string text, string voice, bool cpu, CancellationToken ct, HttpClient? client = null, string? address = null)
+    internal static async Task<byte[]> Speak(string text, string voice, bool cpu, CancellationToken ct, HttpClient? client = null, string? address = null, bool gpuWaveform = false)
     {
-        object body = cpu ? new { input = text, voice } : new
+        object body = cpu ? new { input = text, voice, waveform = gpuWaveform ? "gpu" : "cpu" } : new
         {
             input = text, voice, model = "gpt-sovits-v2", response_format = "wav",
             text_lang = "en", text_split_method = "cut5"
@@ -139,6 +139,9 @@ internal static class SpeechServices
         using var content = new StringContent(JsonSerializer.Serialize(body), System.Text.Encoding.UTF8, "application/json");
         using var result = await (client ?? Local).PostAsync(Endpoint(cpu, address) + "/v1/audio/speech", content, ct);
         result.EnsureSuccessStatusCode();
+        if (cpu && gpuWaveform)
+            VoiceDiagnostic(result.Headers.TryGetValues("X-EvilPet-Waveform", out var waveform) && waveform.Contains("gpu")
+                ? "GPU waveform used" : "CPU waveform fallback");
         var bytes = await result.Content.ReadAsByteArrayAsync(ct);
         if (bytes.Length < 44 || !bytes.AsSpan(0,4).SequenceEqual("RIFF"u8) || !bytes.AsSpan(8,4).SequenceEqual("WAVE"u8))
             throw new InvalidDataException("Expected WAV audio.");
@@ -417,8 +420,9 @@ public partial class MainWindow
     private async void SpeakGenerated(string text, CaptionTiming? timing)
     {
         if (!VoiceAllowed) return;
-        if (_settings.VoiceEngine is not ("CPU" or "NeoTTS")) { SpeakWindows(text); return; }
-        bool cpu = _settings.VoiceEngine == "CPU";
+        if (_settings.VoiceEngine is not ("CPU" or "GPUWaveform" or "NeoTTS")) { SpeakWindows(text); return; }
+        bool gpuWaveform = _settings.VoiceEngine == "GPUWaveform";
+        bool cpu = _settings.VoiceEngine == "CPU" || gpuWaveform;
         string voice = _settings.VoiceName(_mascot.CharacterName, cpu);
         using var source = _speech = new CancellationTokenSource();
         string stage = "readiness";
@@ -433,7 +437,7 @@ public partial class MainWindow
                 source.Token.ThrowIfCancellationRequested();
                 if (!VoiceAllowed) return;
                 stage = "synthesis";
-                var bytes = await SpeechServices.Speak(chunk, voice, cpu, source.Token, address: services.NeoUrl);
+                var bytes = await SpeechServices.Speak(chunk, voice, cpu, source.Token, address: services.NeoUrl, gpuWaveform: gpuWaveform);
                 stage = "WAV validation";
                 double seconds = await Task.Run(() => WaveVolume.Scale(bytes, 100), source.Token);
                 source.Token.ThrowIfCancellationRequested();
