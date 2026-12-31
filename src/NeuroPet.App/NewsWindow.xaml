@@ -1,0 +1,40 @@
+<Window x:ClassModifier="internal" x:Class="NeuroPet.App.NewsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="What's new in Evil Pet" ShowActivated="False" Topmost="True" ShowInTaskbar="False"
+        WindowStartupLocation="CenterScreen" ResizeMode="NoResize" Width="408" SizeToContent="Height"
+        Background="#FBF8FB" Foreground="#362534" FontSize="14">
+    <Window.Resources>
+        <Style TargetType="TextBlock">
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="LineHeight" Value="21"/>
+        </Style>
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Margin" Value="0,16,0,4"/>
+            <Setter Property="Foreground" Value="#73395C"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel Margin="22,18,22,20">
+        <Button DockPanel.Dock="Bottom" Content="Got it" HorizontalAlignment="Right" Padding="20,6"
+                Margin="0,20,0,0" Background="#63345C" Foreground="White" Click="Dismiss"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="410">
+            <StackPanel>
+                <TextBlock Text="What's new in Evil Pet" FontSize="23" LineHeight="32" FontWeight="SemiBold"/>
+                <TextBlock Text="Updates and assets" Style="{StaticResource Section}"/>
+                <TextBlock Text="Use More → Updates and assets to choose a new English asset ZIP or check for an app update. App updates leave your artwork and saved data in place."/>
+                <TextBlock Text="Dance together" Style="{StaticResource Section}"/>
+                <TextBlock Text="Turn on desktop dancing in Settings → Music. The pets follow a shared beat using app volume levels. Ask “What are you listening to?” to check the source."/>
+                <TextBlock Text="Push Tuteling sideways" Style="{StaticResource Section}"/>
+                <TextBlock Text="Flick Tuteling on the ground to spin across the screen. A shell can bounce off a wall or make another pet hop."/>
+                <TextBlock Text="Pokes and pats" Style="{StaticResource Section}"/>
+                <TextBlock Text="Tap a pet’s body to get a reaction or quiet an active bubble. Double-click for chat. Repeated pokes may earn you a sulk."/>
+                <TextBlock Text="One more song?" Style="{StaticResource Section}"/>
+                <TextBlock Text="Ask for an encore during a song and it will wait for the ending. Say “sing it again” for the same track. Find favourites in Songs and queue."/>
+                <TextBlock Text="Quieter and lighter" Style="{StaticResource Section}"/>
+                <TextBlock Text="Set dialogue volume separately in Voice. Special animations now load as needed, and idle pets no longer poll the music player."/>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

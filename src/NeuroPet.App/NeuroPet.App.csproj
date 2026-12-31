@@ -1,0 +1,40 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <NativeOnly Condition="'$(NativeOnly)' == '' and '$(Configuration)' == 'Release'">true</NativeOnly>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon Condition="'$(AppOnly)' != 'true' and Exists('..\..\assets\NeuroPet\ui\pet.ico')">..\..\assets\NeuroPet\ui\pet.ico</ApplicationIcon>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NeuroPet.ParitySmoke" />
+    <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
+    <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
+    <ProjectReference Include="..\NeuroPet.Core\NeuroPet.Core.csproj" />
+    <None Include="..\VoiceServer\*.py" LinkBase="voice-server" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NativeOnly)' == 'true' and '$(AppOnly)' != 'true' and Exists('..\..\assets\NeuroPet')">
+    <None Condition="Exists('..\..\original_neuro_pet_repo\LICENSE')" Include="..\..\original_neuro_pet_repo\LICENSE" Link="assets\NeuroPet\LICENSES\NeuroPet-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\original_neuro_pet_repo\授權與來源.md" Link="assets\NeuroPet\LICENSES\NeuroPet-Credits.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\img\**\*" LinkBase="assets\NeuroPet\img" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\ui\**\*" LinkBase="assets\NeuroPet\ui" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\LICENSES\**\*" LinkBase="assets\NeuroPet\LICENSES" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\songs\**\*" LinkBase="assets\NeuroPet\songs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\tts\*.py" LinkBase="assets\NeuroPet\tts" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\voice\en\**\*" LinkBase="assets\NeuroPet\voice\en" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\source\resources\heads.tsv;..\..\assets\NeuroPet\source\resources\wear.tsv;..\..\assets\NeuroPet\source\resources\parts.tsv" LinkBase="assets\NeuroPet\source\resources" CopyToOutputDirectory="PreserveNewest" />
+    <None Condition="Exists('..\..\assets\English\neuro_lines.txt')" Include="..\..\assets\English\neuro_lines.txt" LinkBase="assets\NeuroPet\conf" CopyToOutputDirectory="PreserveNewest" />
+    <None Condition="Exists('..\..\assets\English\neuro_examples.txt')" Include="..\..\assets\English\neuro_examples.txt" LinkBase="assets\NeuroPet\source\resources" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(NativeOnly)' != 'true'">
+    <None Include="..\..\assets\**\*" CopyToOutputDirectory="PreserveNewest" LinkBase="assets" />
+  </ItemGroup>
+
+</Project>

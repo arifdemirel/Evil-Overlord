@@ -1,0 +1,68 @@
+name: Build Evil Pet on Ubuntu
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version without a v prefix
+        required: true
+        type: string
+      mode:
+        description: Preview stays on the runner. Draft uploads to a separate release repository for review.
+        required: true
+        type: choice
+        default: preview
+        options: [preview, signed, draft]
+permissions:
+  contents: read
+concurrency:
+  group: evil-pet-windows
+  cancel-in-progress: false
+jobs:
+  package:
+    if: github.event.repository.private == true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    runs-on: [self-hosted, Linux, X64, evil-pet]
+    timeout-minutes: 30
+    env:
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+      RELEASE_VERSION: ${{ inputs.version }}
+      MODE: ${{ inputs.mode }}
+      RELEASE_REPO: ${{ vars.EVILPET_RELEASE_REPOSITORY }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1
+        env:
+          DOTNET_INSTALL_DIR: ${{ runner.temp }}/dotnet
+        with:
+          dotnet-version: '10.0.x'
+      - name: Validate release and asset handling
+        run: |
+          set -euo pipefail
+          dotnet build tools/Release -c Release
+          dotnet tools/Release/bin/Release/net10.0/Release.dll test
+      - name: Build for Windows x64 on this runner
+        env:
+          EVILPET_SIGNING_KEY: ${{ inputs.mode != 'preview' && secrets.EVILPET_SIGNING_KEY || '' }}
+        run: |
+          set -euo pipefail
+          out="$HOME/evil-pet-builds/$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          if [[ "$MODE" == preview ]]; then
+            dotnet tools/Release/bin/Release/net10.0/Release.dll preview "$GITHUB_REPOSITORY" "$RELEASE_VERSION" "$out"
+          else
+            [[ -n "$RELEASE_REPO" && "$RELEASE_REPO" != "$GITHUB_REPOSITORY" && -n "$EVILPET_SIGNING_KEY" ]]
+            dotnet tools/Release/bin/Release/net10.0/Release.dll build "$RELEASE_REPO" "$RELEASE_VERSION" "$out"
+          fi
+          echo "OUT=$out" >> "$GITHUB_ENV"
+          echo "Built **$RELEASE_VERSION** locally on the Ubuntu runner in $out." >> "$GITHUB_STEP_SUMMARY"
+      - name: Create an unpublished draft for manual review
+        if: inputs.mode == 'draft'
+        env:
+          GH_TOKEN: ${{ secrets.EVILPET_DRAFT_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ -n "$GH_TOKEN" ]]
+          gh release create "v$RELEASE_VERSION" --repo "$RELEASE_REPO" --draft \
+            --title "Evil Pet $RELEASE_VERSION" --notes "Windows x64. Requires .NET 10 Desktop Runtime. Download the separate English asset pack for first use." \
+            "$OUT/EvilPet-Windows.zip" "$OUT/EvilPet-Source.zip" "$OUT/EvilPet-update.json" "$OUT/EvilPet-update.zip"

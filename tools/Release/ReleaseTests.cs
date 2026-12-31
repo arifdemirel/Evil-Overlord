@@ -1,0 +1,147 @@
+using System.IO.Compression;
+using System.Net;
+using System.Security.Cryptography;
+using System.Text.Json;
+using NeuroPet.Core.Deployment;
+
+internal static class ReleaseTests
+{
+    private sealed class Fixture : HttpMessageHandler
+    {
+        public byte[] Manifest = [], Archive = [];
+        public int Downloads;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            string url = request.RequestUri!.AbsoluteUri;
+            const string prefix = "https://github.com/test/evil-pet/releases/";
+            if (url == prefix + "download/v1.10.0/" + AppRelease.UpdateName) Downloads++;
+            else if (url != prefix + "latest/download/" + AppRelease.ManifestName) throw new Exception("Unexpected URL");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new ByteArrayContent(url.EndsWith(".json") ? Manifest : Archive) });
+        }
+    }
+
+    private static void Assert(bool ok, string name)
+    {
+        if (!ok) throw new Exception(name);
+        Console.WriteLine("PASS " + name);
+    }
+    private static async Task Reject(Func<Task> action, string name)
+    {
+        try { await action(); }
+        catch (Exception e) when (e is IOException or InvalidDataException or CryptographicException or OperationCanceledException)
+        { Assert(true, name); return; }
+        throw new InvalidOperationException("Accepted " + name);
+    }
+
+    private static byte[] Zip(IEnumerable<string> files)
+    {
+        using var result = new MemoryStream();
+        using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
+        {
+            foreach (string path in files)
+            {
+                using var stream = zip.CreateEntry(path).Open();
+                if (path.EndsWith(".png")) stream.Write(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="));
+                else stream.Write("<fixture/>"u8);
+            }
+        }
+        return result.ToArray();
+    }
+    internal static async Task Run()
+    {
+        string root = Directory.CreateTempSubdirectory("evilpet-release-").FullName;
+        try
+        {
+            string app = Directory.CreateDirectory(Path.Combine(root, "native")).FullName;
+            string pending = Path.Combine(root, ".native-update");
+            var fixture = new Fixture();
+            using var http = new HttpClient(fixture);
+            using var key = RSA.Create(2048);
+            var updates = new AppRelease("test/evil-pet", Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()), "1.9.9", app, http);
+            void Offer(byte[] bytes, string version = "1.10.0", string repo = "test/evil-pet", bool corrupt = false)
+            {
+                fixture.Archive = bytes;
+                byte[] payload = JsonSerializer.SerializeToUtf8Bytes(new ReleaseInfo(repo, version, bytes.Length,
+                    Convert.ToHexString(SHA256.HashData(bytes))));
+                byte[] signature = key.SignData(payload, HashAlgorithmName.SHA256, RSASignaturePadding.Pss);
+                if (corrupt) signature[0] ^= 1;
+                fixture.Manifest = JsonSerializer.SerializeToUtf8Bytes(new SignedRelease(Convert.ToBase64String(payload), Convert.ToBase64String(signature)));
+            }
+            byte[] valid = Zip(AppRelease.Files);
+            Task<string?> Check() => updates.CheckAndStage(default);
+            Offer(valid, "1.9.9");
+            Assert(await Check() == null && fixture.Downloads == 0, "no download for current version");
+            Offer(valid, "1.8.0");
+            Assert(await Check() == null && fixture.Downloads == 0, "no downgrade");
+            Offer(valid, corrupt: true);
+            await Reject(Check, "invalid signature rejected before download");
+            Offer(valid, repo: "other/evil-pet");
+            await Reject(Check, "wrong channel rejected");
+            Offer(valid, "1.10.0-rc1");
+            await Reject(Check, "nonstable version rejected");
+            Offer(valid);
+            fixture.Archive = (byte[])valid.Clone();
+            fixture.Archive[0] ^= 1;
+            await Reject(Check, "tampered app rejected");
+            Offer(Zip(AppRelease.Files.Skip(1).Append("assets/NeuroPet/img/evil.png")));
+            await Reject(Check, "assets cannot enter app update");
+            Assert(!updates.Pending, "rejected updates never become installable");
+            Offer(valid);
+            int before = fixture.Downloads;
+            Assert((await updates.FindLatest(default))?.Version == "1.10.0" && fixture.Downloads == before && !updates.Pending,
+                "signed release discovery does not download or stage");
+            var preferences = new UpdatePreferences().Skip("1.10.0");
+            var restored = JsonSerializer.Deserialize<UpdatePreferences>(JsonSerializer.Serialize(preferences))!;
+            Assert(restored.IsSkipped("1.10.0") && !restored.IsSkipped("1.10.1"), "skip persists for exactly one release");
+            Assert(!(restored with { SkippedVersion = null }).IsSkipped("1.10.0"), "clearing skip permits the release again");
+            Assert((await updates.FindLatest(default)) is { } info && restored.IsSkipped(info.Version) && fixture.Downloads == before,
+                "skipped release requires no package download");
+            Offer(valid, "1.10.1");
+            Assert((await updates.FindLatest(default)) is { } newer && !restored.IsSkipped(newer.Version), "newer release remains available");
+            await Reject(() => updates.CheckAndStage(default, "1.10.0"), "changed offer rejected before package download");
+            Assert(fixture.Downloads == before && !updates.Pending, "changed offer cannot stage another version");
+            Offer(valid);
+            Assert(await updates.CheckAndStage(default, "1.10.0") == "1.10.0" && updates.Pending, "explicitly selected newer numeric version staged");
+            var hashes = JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllBytes(Path.Combine(pending, "sha256.json")))!;
+            Assert(hashes.Count == 7 && AppRelease.Files.All(f => hashes[f] == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(pending, f))))),
+                "all staged hashes match the launcher format");
+            await Reject(Check, "existing stage protected");
+
+            string pack = AssetPack.Root(app);
+            Directory.CreateDirectory(Path.Combine(pack, "songs"));
+            File.WriteAllText(Path.Combine(pack, "songs", "keep.txt"), "private");
+            var sounds = Directory.CreateDirectory(Path.Combine(pack, "voice", "Tuteling"));
+            string personal = Path.Combine(sounds.FullName, "my-clip.wav");
+            File.WriteAllText(personal, "private");
+            File.WriteAllText(Path.Combine(app, "settings.json"), "settings");
+            string archive = Path.Combine(root, "pack.zip");
+            string[] files = new[] { "Eviling", "Neuron", "Weuron", "Tuteling" }.SelectMany(name =>
+                new[] { "shime1.png", "conf/actions.xml", "conf/behaviors.xml" }.Select(f => "img/" + name + "/" + f))
+                .Append("conf/neuro_lines.txt").ToArray();
+            Task Stage(string[] entries, CancellationToken ct = default)
+            {
+                File.WriteAllBytes(archive, Zip(entries));
+                AssetPack.Stage(app, archive, null, ct);
+                return Task.CompletedTask;
+            }
+            foreach (var bad in new[] { "../escape.txt", "img/../../escape.png", "img/Eviling/evil.exe", "img/CON.png", "img/test:name.png", "C:/app.exe",
+                "voice/ja/recording.wav", "voice/Tuteling/my-clip.wav", "songs/custom.wav", "settings.json", "tts/server.py", "img/Eviling/shime1.png" })
+                await Reject(() => Stage(files.Append(bad).ToArray()), "rejected " + bad);
+            await Reject(() => Stage(files.Skip(1).ToArray()), "incomplete asset pack");
+            await Reject(() => Stage(files, new CancellationToken(true)), "cancelled asset import");
+            Assert(!AssetPack.Pending(app) && !AssetPack.Ready(app), "failed asset import leaves no pending setup");
+            await Stage(files.Select(x => "assets/NeuroPet/" + x).ToArray());
+            AssetPack.Apply(app);
+            Assert(AssetPack.Ready(app) && !AssetPack.Pending(app), "first-run ZIP setup");
+            await Stage(files.Append("voice/en/recording.wav").ToArray());
+            Assert(AssetPack.Ready(app) && AssetPack.Pending(app), "staged replacement leaves existing pack live");
+            AssetPack.Apply(app);
+            Assert(File.ReadAllText(personal) == "private", "English voice updates preserve personal Tutel sounds");
+            Assert(File.ReadAllText(Path.Combine(pack, "songs", "keep.txt")) == "private" &&
+                File.ReadAllText(Path.Combine(app, "settings.json")) == "settings" && updates.Pending,
+                "asset swap preserves local music, settings and app update");
+        }
+        finally { Directory.Delete(root, true); }
+    }
+}

@@ -1,0 +1,56 @@
+<Window x:Class="NeuroPet.App.KaraokeWindow"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Title="Karaoke requests" Width="736" Height="594" MinWidth="610" MinHeight="520"
+    FontSize="14" Background="#FAFAFC" WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="4,0,0,0"/>
+        </Style>
+    </Window.Resources>
+    <DockPanel x:Name="ContentGrid" Margin="20">
+        <DockPanel DockPanel.Dock="Top">
+            <Button DockPanel.Dock="Right" x:Name="OpenQueue" Content="Up next…" Click="ShowQueue"/>
+            <Button DockPanel.Dock="Right" x:Name="ManageLists" Content="All playlists…" Click="ManagePlaylists"/>
+            <Button DockPanel.Dock="Right" x:Name="CancelWork" Content="Cancel" Click="CancelRequest" Visibility="Collapsed"/>
+            <TextBlock FontSize="22" FontWeight="SemiBold" Text="Karaoke requests"/>
+        </DockPanel>
+        <TextBlock DockPanel.Dock="Top" Margin="0,7,0,12" TextWrapping="Wrap" x:Name="Notice"/>
+        <DockPanel x:Name="ConnectionBar" DockPanel.Dock="Top" Margin="0,0,0,10">
+            <Button x:Name="Disconnect" DockPanel.Dock="Right" Content="Disconnect" Click="Forget"/>
+            <Button DockPanel.Dock="Right" Content="Connect folder…" Click="Connect"/>
+            <TextBlock x:Name="Folder" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        </DockPanel>
+        <DockPanel DockPanel.Dock="Top" x:Name="SearchBar">
+            <Button DockPanel.Dock="Right" x:Name="Lookup" Content="Search catalog" Click="Search"/>
+            <Button DockPanel.Dock="Right" x:Name="BrowseFiles" Content="My recordings" Click="Browse" IsDefault="True"/>
+            <TextBox x:Name="Query" Padding="7,5" MaxLength="160" AutomationProperties.Name="Title or performer"/>
+        </DockPanel>
+        <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0" x:Name="Actions">
+            <Button Content="Choose my file…" Click="Choose"/>
+            <Button x:Name="Lists" Content="Playlists…" Click="ShowLists" IsEnabled="False"/>
+            <Button x:Name="Queue" Content="Queue" Click="AddQueue" IsEnabled="False"/>
+            <Button x:Name="Play" Content="Sing" Click="Sing" IsEnabled="False" FontWeight="SemiBold"/>
+        </WrapPanel>
+        <CheckBox x:Name="Timing" DockPanel.Dock="Bottom" Margin="0,12,0,0" IsChecked="True"
+            Content="Include matching .lrc and .sing files when copying"/>
+        <TextBlock DockPanel.Dock="Bottom" x:Name="Selected" TextWrapping="Wrap" Margin="0,10,0,0"/>
+        <DockPanel DockPanel.Dock="Bottom" Margin="0,10,0,0">
+            <Button DockPanel.Dock="Right" x:Name="Next" Content="Next" Click="Forward" IsEnabled="False"/>
+            <Button DockPanel.Dock="Right" x:Name="Previous" Content="Previous" Click="Back" IsEnabled="False"/>
+            <TextBlock x:Name="Status" VerticalAlignment="Center" TextWrapping="Wrap"/>
+        </DockPanel>
+        <ListBox x:Name="Results" Margin="0,12,0,0" SelectionChanged="SelectRow" AutomationProperties.Name="Karaoke results"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <StackPanel Margin="5,4">
+                        <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                        <TextBlock Text="{Binding Details}" TextTrimming="CharacterEllipsis" Foreground="#505369" FontSize="12"/>
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </DockPanel>
+</Window>
