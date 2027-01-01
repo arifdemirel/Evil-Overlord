@@ -200,7 +200,7 @@ public sealed class Mascot : IGround
             "HurledKnockback2", "HurlKnockback", "ThrownAndFly", "ThrownAndFly2", "SitAffordance", "RunAffordance", "RunAffordance2", "RunToThrowTutel", "RunToThrow",
             "PatHigh", "Drowsy", "SitBlush", "SprawlActionBlush", "SitAndLookUp", "SitWithLegsUp", "SitWithLegsDown",
             "TutelBeingThrownAction", "TutelBeingThrownAction2", "HurlAction", "FrickYouAction", "LMAO",
-            "HeartHeartHeartAction", "MagicTrickAction", "Divide1", "DivideBounce", "Tripping", "Resisting", "TheUltimateDivide"
+            "HeartHeartHeartAction", "MagicTrickAction", "Divide1", "DivideBounce", "Tripping", "Resisting", "TheUltimateDivide", "Drunk"
         ];
         _catalog = FrameSet.LoadActions(characterDir, Frames, [..moves, "Wink",
             "ClimbWall", "ClimbCeiling", "GrabWall", "GrabCeiling", "Run", "Dash", "SitAndLookAtMouse", "Creep", "Sprawl", "SitAndDangleLegs", "Bouncing",

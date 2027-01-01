@@ -920,6 +920,22 @@ static partial class Program
         var actions1 = FrameSet.LoadActions(artDir, "Stand", "Walk");
         var actions2 = FrameSet.LoadActions(artDir, "Walk", "Stand");
         Check(actions1.Count > 0 && ReferenceEquals(actions1, actions2), "same character shares parsed action catalog across pets");
+        string drunkPack = Path.Combine(Path.GetTempPath(), "evil-pet-drunk-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(drunkPack, "conf"));
+            File.Copy(artFile, Path.Combine(drunkPack, "shime1.png"));
+            File.WriteAllText(Path.Combine(drunkPack, "conf", "actions.xml"),
+                "<Mascot><ActionList><Action Name=\"Stand\"><Animation><Pose Image=\"shime1.png\" Duration=\"5\" /></Animation></Action>" +
+                "<Action Name=\"Drunk\"><Animation><Pose Image=\"shime1.png\" Duration=\"10\" /></Animation></Action></ActionList></Mascot>");
+            var turtleWithClip = new Mascot(new Rect(0, 0, 640, 400), drunkPack) { ScanWindows = false };
+            Check(turtleWithClip.Perform("Drunk") && turtleWithClip.Performing == "Drunk",
+                "a pack-provided drunken pose is available to the mascot");
+            turtleWithClip.Tick(.2);
+            Check(turtleWithClip.Performing == "Drunk", "the drunken pose plays for its pack-defined duration");
+            turtleWithClip.CancelPreloading();
+        }
+        finally { Directory.Delete(drunkPack, true); }
         var claims = SnackPursuit.Assign(new SnackPursuit.Candidate[]
         {
             new(0, 0, 250), new(1, 0, 40), new(0, 1, 60), new(1, 1, 300)

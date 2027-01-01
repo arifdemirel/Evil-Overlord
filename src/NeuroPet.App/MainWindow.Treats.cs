@@ -100,6 +100,19 @@ public partial class MainWindow
             watcher.ShowBubble(AddressText(line), dialogue: true);
     }
 
+    private static async Task CommentOnRumLater(string key)
+    {
+        await Task.Delay(3800);
+        CommentOnRum(key);
+    }
+
+    private async Task CommentOnRamLater(bool full)
+    {
+        await Task.Delay(300);
+        if (IsLoaded && CanTalk(true) && !VoiceInProgress())
+            ShowBubble(full ? EventLine("ram.full", "I'm full!") : EventLine("ram.yum", "Crunchy! More memory for me."), dialogue: true);
+    }
+
     private CookieWindow LooseTreat(Treat kind, int state, Point point)
     {
         var piece = new CookieWindow(Pack, FeedAt) { Owner = Primary, Kind = kind };
@@ -149,7 +162,8 @@ public partial class MainWindow
             if (p._tipsyUntil <= now || p._nextHiccup > now || p._mascot.CharacterName != "Tuteling" || !p.CanEat || !p._mascot.IsFree) continue;
             p._nextHiccup = now + Random.Shared.Next(5000, 10000);
             p._mascot.TipsyStep(Random.Shared.Next(2) == 0 ? -80 : 80);
-            p.ShowBubble(p.EventLine("rum.hic", "Hic!"));
+            if (!p.VoiceInProgress() && !p.HasConversation)
+                p.ShowBubble(p.EventLine("rum.hic", "Hic!"), dialogue: true);
         }
     }
 
@@ -214,6 +228,7 @@ public partial class MainWindow
         }
         if (!action.Finished && !action.Sipped) return;
         long now = Environment.TickCount64;
+        _ = TreatFull; // Expire old snacks before choosing the first-drink response.
         _tasted.Enqueue(now);
         _life.Touch(5);
         AdjustAffinity(1);
@@ -224,12 +239,13 @@ public partial class MainWindow
         {
             _tipsyUntil = Math.Min(now + 100000, Math.Max(now, _tipsyUntil) + 38000);
             _nextHiccup = now + 3000;
-            if (action.Finished) _mascot.Dance(2);
-            CommentOnRum(_tasted.Count > 1 ? "rum.scold" : "rum.drunk");
+            if (action.Finished && !_dragging && _mascot.IsOnGround(_mascot.Anchor) && !_mascot.Perform("Drunk"))
+                _mascot.Dance(2);
+            _ = CommentOnRumLater(_tasted.Count > 1 ? "rum.scold" : "rum.drunk");
         }
         else
         {
-            ShowBubble(TreatFull ? EventLine("ram.full", "I'm full!") : EventLine("ram.yum", "Crunchy! More memory for me."));
+            _ = CommentOnRamLater(TreatFull);
         }
     }
 }
