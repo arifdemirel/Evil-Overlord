@@ -25,7 +25,11 @@ OUTPUT = BASE / 'artifacts' / 'generated-voice-pack'
 
 
 def corpus():
-    lines = set()
+    # Frequently used command replies are authored in application code rather
+    # than the dialogue resource. Preserve the exact runtime speaker and text.
+    lines = {('Eviling', "Evil is going for Neuro's cookie!"),
+             ('Eviling', "I'll sit here."), ('Neuron', "I'll sit here."),
+             ('Neuron', "I'll split it with my sister.")}
     skipped = []
     for path in [ASSETS / 'neuro_lines.txt', ASSETS / 'events.txt']:
         section = ''
