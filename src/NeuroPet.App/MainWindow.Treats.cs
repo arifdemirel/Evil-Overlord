@@ -57,7 +57,7 @@ public partial class MainWindow
 {
     private static readonly HashSet<CookieWindow> Treats = new();
     private readonly Queue<long> _tasted = new();
-    private long _tipsyUntil, _refusedUntil, _nextHiccup;
+    private long _tipsyUntil, _refusedUntil;
     private TasteAction? _taste;
     private readonly RotateTransform _tilt = new();
     private int _heldState;
@@ -100,10 +100,18 @@ public partial class MainWindow
             watcher.ShowBubble(AddressText(line), dialogue: true);
     }
 
-    private static async Task CommentOnRumLater(string key)
+    private static async Task CommentOnRumLater(string key, int delay = 3800)
     {
-        await Task.Delay(3800);
+        await Task.Delay(delay);
         CommentOnRum(key);
+    }
+
+    private async Task AnnounceSoberLater()
+    {
+        await Task.Delay(900);
+        if (!IsLoaded || Tipsy || _taste != null || !CanTalk(true)) return;
+        ShowBubble(EventLine("rum.sober", "Squeak?"), dialogue: true);
+        _ = CommentOnRumLater("rum.sober", 2600);
     }
 
     private async Task CommentOnRamLater(bool full)
@@ -124,7 +132,8 @@ public partial class MainWindow
 
     internal static void SoberUp()
     {
-        foreach (var p in Pets) p._tipsyUntil = 0;
+        long now = Environment.TickCount64;
+        foreach (var p in Pets) if (p._tipsyUntil > now) p._tipsyUntil = now;
     }
 
     private static void RemoveTreatWindows()
@@ -153,19 +162,18 @@ public partial class MainWindow
             if (p._tipsyUntil > 0 && p._tipsyUntil <= now)
             {
                 p._tipsyUntil = 0;
-                if (p.CanEat && p.Account == "Tuteling")
-                {
-                    p.ShowBubble(p.EventLine("rum.sober", "Squeak?"));
-                    CommentOnRum("rum.sober");
-                }
+                if (p.CanEat && p.Account == "Tuteling") _ = p.AnnounceSoberLater();
             }
-            if (p._tipsyUntil <= now || p._nextHiccup > now || p._mascot.CharacterName != "Tuteling" || !p.CanEat || !p._mascot.IsFree) continue;
-            p._nextHiccup = now + Random.Shared.Next(5000, 10000);
-            p._mascot.TipsyStep(Random.Shared.Next(2) == 0 ? -80 : 80);
-            if (!p.VoiceInProgress() && !p.HasConversation)
-                p.ShowBubble(p.EventLine("rum.hic", "Hic!"), dialogue: true);
+            if (p._tipsyUntil <= now || p._mascot.CharacterName != "Tuteling" || !p.CanEat || !p._mascot.IsFree) continue;
+            p.BeginTipsy();
         }
     }
+
+    private void BeginTipsy() => _mascot.StartTipsy(_scale, () => Tipsy, () =>
+    {
+        if (!VoiceInProgress() && !HasConversation)
+            ShowBubble(EventLine("rum.hic", "Hic!"), dialogue: true);
+    });
 
     internal void Taste(Treat kind, int state)
     {
@@ -238,9 +246,6 @@ public partial class MainWindow
         if (rum)
         {
             _tipsyUntil = Math.Min(now + 100000, Math.Max(now, _tipsyUntil) + 38000);
-            _nextHiccup = now + 3000;
-            if (action.Finished && !_dragging && _mascot.IsOnGround(_mascot.Anchor) && !_mascot.Perform("Drunk"))
-                _mascot.Dance(2);
             _ = CommentOnRumLater(_tasted.Count > 1 ? "rum.scold" : "rum.drunk");
         }
         else

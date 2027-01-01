@@ -139,7 +139,7 @@ public partial class MainWindow
             Canvas.SetTop(Outfit, outfitBounds.Y * _scale);
         }
         var mirror = pair.RightIsMirror && _mascot.LookRight;
-        if (_tipsyUntil > Environment.TickCount64 && _mascot.CharacterName == "Tuteling" && !_dragging && !_mascot.IsSinging)
+        if (_mascot.IsTipsyWalking && !_mascot.CanPerform("Drunk") && !_dragging)
         {
             var sway = new TransformGroup();
             if (mirror) sway.Children.Add(Flip);

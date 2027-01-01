@@ -920,6 +920,7 @@ static partial class Program
         var actions1 = FrameSet.LoadActions(artDir, "Stand", "Walk");
         var actions2 = FrameSet.LoadActions(artDir, "Walk", "Stand");
         Check(actions1.Count > 0 && ReferenceEquals(actions1, actions2), "same character shares parsed action catalog across pets");
+        TestTipsyMotion(root);
         string drunkPack = Path.Combine(Path.GetTempPath(), "evil-pet-drunk-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -1635,6 +1636,8 @@ static partial class Program
             for (int wait=0; wait < 48 && !turtle.Tipsy; wait++) await Task.Delay(100);
             Check(turtle.Tipsy && turtle.InHand.Source == null && app.Windows.OfType<CookieWindow>().Any(c => c.Kind == Treat.BananaRum && c.Discarded),
                 "Tuteling finishes drinking and leaves an empty bottle");
+            for (int wait = 0; wait < 25 && !turtle.Actor.IsTipsyWalking; wait++) await Task.Delay(100);
+            Check(turtle.Actor.IsTipsyWalking, "Tuteling starts the continuous tipsy walk after drinking");
             var cork = app.Windows.OfType<CookieWindow>().Single(c => c.Kind == Treat.Cork);
             for (int wait = 0; wait < 80 && cork.Flying; wait++) await Task.Delay(100);
             Check(!cork.Flying && cork.IsVisible && cork.Opacity == 1, "cork settles and retains its visible pose");
@@ -1644,11 +1647,17 @@ static partial class Program
             Check(!cork.IsLoaded, "faded cork closes after its timeout");
             Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Sober up"));
             Check(!turtle.Tipsy, "sober up clears the wobble");
+            for (int wait = 0; wait < 15 && turtle.Actor.IsTipsyWalking; wait++) await Task.Delay(100);
+            Check(!turtle.Actor.IsTipsyWalking, "sober turtle leaves the tipsy walk at an upright frame");
             Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Clear snacks"));
+            singer.Actor.Anchor = new Point(floor.Left + 400, floor.Bottom);
+            turtle.Actor.Anchor = new Point(floor.Left + 180, floor.Bottom);
+            singer.Actor.WaitForSnack(floor.Left);
+            turtle.Actor.WaitForSnack(floor.Left);
             Click(Item(Item(play, "Turtle rides"), "Carry turtle"));
             Check(((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Visible &&
                 ((Image)singer.FindName("Rider")).Source == null, "turtle starts jump before landing");
-            for (int wait=0; wait < 21 && ((Image)singer.FindName("Rider")).Source == null; wait++) await Task.Delay(100);
+            for (int wait=0; wait < 35 && ((Image)singer.FindName("Rider")).Source == null; wait++) await Task.Delay(100);
             Check(((Image)singer.FindName("Rider")).Source != null && ((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Hidden,
                 "manual turtle ride");
             Check(((Image)singer.FindName("Outfit")).Source != null, "riding turtle wears its own hat");

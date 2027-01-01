@@ -42,6 +42,7 @@ public sealed class Mascot : IGround
     public bool Jumping => _action is JumpAction;
     public bool IsFree => _action is StayAction or MoveAction or SurfaceRoutine { Grounded: true } or ErrandAction { Snack: true };
     public bool Sliding => _action is ShellSlideAction;
+    public bool IsTipsyWalking => _action is TipsyAction;
     public bool IsOnErrand => _action is ErrandAction;
     public bool ChasingCursor => _action is CursorChaseAction;
     internal Point CursorPosition => _cursor;
@@ -759,6 +760,7 @@ public sealed class Mascot : IGround
         }
         if (CookieChase?.Pose() is { } begging) return begging;
         if (_action is DanceAction dance) return dance.Pose(Frames);
+        if (_action is TipsyAction tipsy && set?.Named(tipsy.Pose) is { } wobble) return wobble;
         if (_action is ShellSlideAction slide)
             return slide.Frames.At((slide.Pose + .01) / 25);
         if (_action is RpsAction { Stake: { } stake }) return stake;
@@ -1359,10 +1361,12 @@ public sealed class Mascot : IGround
         return true;
     }
 
-    public void TipsyStep(double dx)
+    public bool StartTipsy(double scale, Func<bool> active, Action hiccup)
     {
-        var x = Math.Clamp(Anchor.X + dx, WorkArea.Left, WorkArea.Right);
-        _action = new MoveAction(_frames["slide"], x, 440);
+        if (!IsOnGround(Anchor) || !IsFree) return false;
+        _action = new TipsyAction(_frames.GetValueOrDefault("Drunk") ?? _frames["walk"] ?? _frames["stay"],
+            scale, active, hiccup, _rng);
+        return true;
     }
     public void ComeTo(Point target)
     {
