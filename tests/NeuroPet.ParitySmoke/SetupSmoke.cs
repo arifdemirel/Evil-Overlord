@@ -1,4 +1,8 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Windows;
 using System.Windows.Threading;
 using NeuroPet.App;
@@ -20,7 +24,14 @@ static partial class Program
             {
                 await setup.Import(Path.Combine(baseDir, "invalid.zip"));
                 Check(setup.IsVisible && !AssetPack.Pending(baseDir) && setup.Choose.IsEnabled, "invalid ZIP leaves picker usable");
-                await setup.Import(path);
+                using var http = new HttpClient(new DownloadFixture(_ => new HttpResponseMessage(HttpStatusCode.OK)
+                    { Content = new StreamContent(File.OpenRead(path)) }));
+                var bad = CuratedAssets.Part with { Digest = new string('0', 64) };
+                await setup.InstallPack(null, bad, http);
+                Check(setup.IsVisible && !AssetPack.Pending(baseDir) && setup.Choose.IsEnabled,
+                    "download with the wrong checksum leaves first-run setup usable");
+                await setup.InstallPack(null, CuratedAssets.Part,
+                    Environment.GetEnvironmentVariable("EVILPET_SETUP_LIVE") == "1" ? null : http);
             }
             catch (Exception ex) { failure = ex; }
             finally { if (setup.IsVisible) setup.Close(); }
@@ -32,6 +43,67 @@ static partial class Program
         Check(AssetPack.Ready(baseDir), "English assets installed");
         Check(!Directory.Exists(Path.Combine(AssetPack.Root(baseDir), "songs")) &&
             !Directory.Exists(Path.Combine(AssetPack.Root(baseDir), "tts")), "asset ZIP omits songs and service scripts");
+        bool selected = false;
+        var skipVoice = new VoiceSetupWindow((_, _) => Task.CompletedTask, () => selected = true, false, 100);
+        skipVoice.Loaded += (_, _) => skipVoice.Close();
+        skipVoice.ShowDialog();
+        Check(!selected, "skipping optional voice leaves the voice selection unchanged");
+        var cancelledVoice = new VoiceSetupWindow((_, _) => Task.FromCanceled(new CancellationToken(true)),
+            () => selected = true, false, 100);
+        cancelledVoice.Loaded += async (_, _) =>
+        {
+            await cancelledVoice.Install();
+            Check(cancelledVoice.IsVisible && cancelledVoice.StatusMessage.Contains("cancelled"),
+                "cancelled voice download leaves setup usable");
+            cancelledVoice.Close();
+        };
+        cancelledVoice.ShowDialog();
+        Check(!selected, "cancelling the voice download does not change settings");
+        string settings = Path.Combine(baseDir, "voice-test.json");
+        new NeuroPet.Core.PetSettings { Muted = true }.Save(settings);
+        int attempts = 0;
+        var voice = new VoiceSetupWindow((_, _) => ++attempts == 1 ? Task.FromException(new IOException("fixture failure")) : Task.CompletedTask,
+            () => VoiceSetupWindow.EnableVoice(settings), false, 100);
+        voice.Loaded += async (_, _) =>
+        {
+            await voice.Install();
+            Check(voice.IsVisible && voice.StatusMessage.Contains("fixture failure"), "voice failure leaves retry and skip available");
+            await voice.Install();
+        };
+        Check(voice.ShowDialog() == true && attempts == 2, "optional voice installer can retry and complete");
+        var saved = NeuroPet.Core.PetSettings.Load(settings);
+        Check(saved.VoiceEngine == "CPU" && saved.VoiceEnabled && saved.Muted, "voice choice preserves other settings");
+        int installs = 0, saves = 0;
+        var retrySelection = new VoiceSetupWindow((_, _) => { installs++; return Task.CompletedTask; },
+            () => { if (++saves == 1) throw new IOException("settings unavailable"); }, false, 100);
+        retrySelection.Loaded += async (_, _) =>
+        {
+            await retrySelection.Install();
+            Check(retrySelection.IsVisible && retrySelection.StatusMessage.Contains("settings unavailable"),
+                "settings failure allows the installed voice to be selected again");
+            await retrySelection.Install();
+        };
+        Check(retrySelection.ShowDialog() == true && installs == 1 && saves == 2,
+            "retrying voice selection does not download an installed component again");
+        string fixtureFolder = Path.Combine(baseDir, "voice-fixture");
+        Directory.CreateDirectory(fixtureFolder);
+        string fixtureZip = Path.Combine(fixtureFolder, "voice.zip");
+        using (var zip = ZipFile.Open(fixtureZip, ZipArchiveMode.Create))
+        using (var writer = new StreamWriter(zip.CreateEntry("voice_engine/python/python.exe").Open())) writer.Write("fixture");
+        var part = new Addon.Part("VOICE", "voice.zip", new FileInfo(fixtureZip).Length,
+            Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(fixtureZip))), "https://example.test/voice.zip");
+        Task.Run(() => Addon.Voice.Install([part], Path.Combine(baseDir, "test-addons"), fixtureFolder,
+            new Progress<string>(_ => { }), CancellationToken.None)).GetAwaiter().GetResult();
+        Check(File.ReadAllText(Path.Combine(baseDir, "test-addons/voice_engine/python/python.exe")) == "fixture",
+            "verified voice component installs into its own folder");
+        if (Environment.GetEnvironmentVariable("EVILPET_VOICE_LIVE") == "1")
+        {
+            string liveRoot = Path.Combine(baseDir, "live-addons");
+            Task.Run(() => Addon.Voice.Install(Addon.Voice.Manifest(), liveRoot, null,
+                new Progress<string>(Console.WriteLine), CancellationToken.None)).GetAwaiter().GetResult();
+            Check(File.Exists(Path.Combine(liveRoot, "voice_engine/python/python.exe")) &&
+                Directory.Exists(Path.Combine(liveRoot, "voice_engine/cpu_voice")), "original voice component downloads, verifies and installs");
+        }
         var pet = new MainWindow();
         app.MainWindow = pet;
         pet.Show();

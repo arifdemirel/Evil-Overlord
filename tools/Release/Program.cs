@@ -85,7 +85,7 @@ try
         using var instructions = new StreamWriter(app.CreateEntry("START HERE.txt").Open());
         instructions.WriteLine("Evil Pet " + version + (preview ? " (offline preview)" : ""));
         instructions.WriteLine("Extract this entire folder to a writable location. Run quick_start.bat.");
-        instructions.WriteLine("Requires the .NET 10 Desktop Runtime for Windows x64. Choose the separate EvilPet-Assets.zip when prompted.");
+        instructions.WriteLine("Requires the .NET 10 Desktop Runtime for Windows x64. Setup can download the curated assets or use a separate EvilPet-Assets.zip, and offers an optional Live Voice download.");
     }
     using (var source = ZipFile.Open(Path.Combine(dist, "EvilPet-Source.zip"), ZipArchiveMode.Create))
     {

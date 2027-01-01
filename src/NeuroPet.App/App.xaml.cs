@@ -1,6 +1,7 @@
 using System.Windows;
 using NeuroPet.Core.Deployment;
 using Application = System.Windows.Application;
+using System.IO;
 
 namespace NeuroPet.App;
 
@@ -11,6 +12,7 @@ public partial class App : Application
         base.OnStartup(e);
         if (UpdateHost.RelaunchIfPending()) { Shutdown(); return; }
         var app = AppContext.BaseDirectory;
+        var voiceOffer = Path.Combine(app, ".first-run-voice");
         try
         {
             AssetPack.Apply(app);
@@ -18,7 +20,13 @@ public partial class App : Application
             {
                 var setup = new DistributionWindow(null);
                 if (setup.ShowDialog() != true) { Shutdown(); return; }
+                File.WriteAllText(voiceOffer, "1");
                 AssetPack.Apply(app);
+            }
+            if (File.Exists(voiceOffer))
+            {
+                new VoiceSetupWindow().ShowDialog();
+                File.Delete(voiceOffer);
             }
             StartPet();
         }

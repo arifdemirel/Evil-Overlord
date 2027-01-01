@@ -1,6 +1,6 @@
 # Building and updating Evil Pet
 
-The private build repository is [arifdemirel/Evil-Overlord](https://github.com/arifdemirel/Evil-Overlord). Nothing here pushes a branch, registers a runner automatically or publishes a release. Preview builds have no update channel and make no update requests. GitHub Actions runs only on manual dispatch from the private repository’s default branch. The workflow never runs for pull requests.
+The public source repository is [arifdemirel/Evil-Overlord](https://github.com/arifdemirel/Evil-Overlord). Nothing here pushes a branch, registers a runner automatically or publishes a release. Preview builds have no update channel and make no update requests. GitHub Actions runs only on manual dispatch from the repository’s default branch. The workflow never runs for pull requests.
 
 ## Local builds
 
@@ -11,7 +11,7 @@ dotnet run --project tools/Release -c Release -- test
 dotnet run --project tools/Release -c Release -- preview arifdemirel/Evil-Overlord 1.0.1 artifacts/preview
 ```
 
-The output contains EvilPet-Windows.zip and EvilPet-Source.zip. Extract the entire Windows ZIP to a writable directory and open quick_start.bat. The app prompts for EvilPet-Assets.zip. Either browse to the ZIP or drop it into the prompt. It can be installed offline. Cancelling initial setup exits without installing a partial pack.
+The output contains EvilPet-Windows.zip and EvilPet-Source.zip. Extract the entire Windows ZIP to a writable directory and open quick_start.bat. Setup can download the curated asset ZIP from GitHub and verify its pinned size and SHA-256, or import a ZIP selected offline. It then offers an optional verified Live Voice CPU download. Cancelling asset setup exits without installing a partial pack; the voice download can be skipped or resumed later.
 
 For a local Git checkout using SHA-256 object IDs, the .NET 10 SDK may reject the commit hash in its Source Link task. If that happens, set the process environment variable `EnableSourceLink=false` for the local preview build only. This disables debugger source links, not package/update signing or integrity checks.
 

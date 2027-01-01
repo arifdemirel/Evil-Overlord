@@ -5,9 +5,10 @@
 ## Install on Windows
 
 1. Install the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if it is not already installed.
-2. From the [latest release](https://github.com/arifdemirel/Evil-Overlord/releases/latest), download **EvilPet-Windows.zip** and **EvilPet-Assets.zip**.
-3. Extract the complete Windows ZIP into a writable folder, such as a folder in Documents. Keep the asset ZIP intact.
-4. Run **quick_start.bat** in the extracted folder. When prompted, select the asset ZIP. The pet opens after setup.
+2. From the [latest release](https://github.com/arifdemirel/Evil-Overlord/releases/latest), download **EvilPet-Windows.zip**.
+3. Extract the complete Windows ZIP into a writable folder, such as a folder in Documents.
+4. Run **quick_start.bat**. Download the curated assets in setup, or choose an existing **EvilPet-Assets.zip** for offline setup.
+5. Optionally install Live Voice for generated character speech. The CPU component is about 975 MB to download and starts when needed; you can skip it and change your voice settings later.
 
 The curated asset pack is for noncommercial use and contains four characters, with simplified cookie and lamp artwork. It does not include audio, accessories, or every original character or photo pose. See the notices inside the pack.
 

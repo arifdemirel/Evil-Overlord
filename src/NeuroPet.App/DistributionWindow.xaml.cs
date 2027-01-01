@@ -33,6 +33,7 @@ internal partial class DistributionWindow : Window
     {
         bool pending = AssetPack.Pending(AppContext.BaseDirectory);
         DropArea.IsEnabled = _import == null && !pending;
+        DownloadAssets.IsEnabled = _import == null && !pending;
         Cancel.Content = _import == null && _updates != null ? "Close" : "Cancel";
         if (_updates == null) return;
         if (pending) Result.Text = "Assets ready. Restart Evil Pet to finish.";
@@ -82,6 +83,8 @@ internal partial class DistributionWindow : Window
         if (picker.ShowDialog(this) == true) await Import(picker.FileName);
     }
 
+    private async void DownloadPack(object sender, RoutedEventArgs args) => await InstallPack(null);
+
     private static string? Zip(DragEventArgs args) =>
         args.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] { Length: 1 } files &&
         files[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? files[0] : null;
@@ -96,23 +99,37 @@ internal partial class DistributionWindow : Window
         if (Zip(args) is { } path) await Import(path);
     }
 
-    internal async Task Import(string path)
+    internal Task Import(string path) => InstallPack(path);
+
+    internal async Task InstallPack(string? path, Addon.Part? source = null, System.Net.Http.HttpClient? client = null)
     {
         if (_import != null) return;
         using var cancel = _import = new();
         RefreshStatus();
-        Result.Text = "Checking and installing " + Path.GetFileName(path) + "…";
+        Result.Text = path == null ? "Downloading curated assets…" : "Checking and installing " + Path.GetFileName(path) + "…";
         Progress.Visibility = Visibility.Visible;
         Progress.Value = 0;
         var progress = new Progress<int>(value => Progress.Value = value);
+        string? temporary = null;
         try
         {
+            if (path == null)
+            {
+                temporary = Path.Combine(Path.GetTempPath(), "evil-pet-assets-" + Guid.NewGuid().ToString("N") + ".zip");
+                var part = source ?? CuratedAssets.Part;
+                var text = new Progress<string>(message => Result.Text = message);
+                await Addon.Download(part, temporary, text, cancel.Token, client);
+                await CuratedAssets.Verify(temporary, part, cancel.Token);
+                path = temporary;
+                Result.Text = "Installing curated assets…";
+            }
             await Task.Run(() => AssetPack.Stage(AppContext.BaseDirectory, path, progress, cancel.Token));
         }
         catch (OperationCanceledException) { Result.Text = "Installation cancelled. Your current files are unchanged."; }
         catch (Exception error) { Result.Text = "Could not install this ZIP. " + error.Message; }
         finally
         {
+            if (temporary != null) try { File.Delete(temporary); } catch (IOException) { } catch (UnauthorizedAccessException) { }
             _import = null;
             Progress.Visibility = Visibility.Collapsed;
             RefreshStatus();

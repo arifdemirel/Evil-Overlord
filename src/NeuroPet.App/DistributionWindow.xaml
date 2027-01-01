@@ -30,7 +30,8 @@
             <Border Background="#E4D8E2" Height="1" Margin="0,20"/>
             <TextBlock Text="English asset pack" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,6"/>
         </StackPanel>
-        <TextBlock x:Name="Description" Text="Choose EvilPet-Assets.zip to install the characters and English dialogue. Leave the ZIP unopened. You only need to do this once."/>
+        <TextBlock x:Name="Description" Text="Download the curated characters and English dialogue (119 MB). The pack is for noncommercial use and contains no audio. You can also choose an existing EvilPet-Assets.zip."/>
+        <Button x:Name="DownloadAssets" Content="Download curated assets" Click="DownloadPack" HorizontalAlignment="Left" Margin="0,12,0,0"/>
         <Border x:Name="DropArea" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Margin="0,16,0,12" Padding="12,17"
                 Background="#F5EAF1" BorderBrush="#DFC7D7" BorderThickness="1" CornerRadius="8">
             <StackPanel HorizontalAlignment="Center">
