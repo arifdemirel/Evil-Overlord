@@ -134,7 +134,7 @@ public partial class MainWindow
     private static void TickTreats()
     {
         long now = Environment.TickCount64;
-        foreach (var piece in Treats.Where(t => !t.Held && now >= t.Expires).ToArray()) piece.Close();
+        foreach (var piece in Treats.Where(t => !t.Held && !t.Flying && now >= t.Expires).ToArray()) piece.Close();
         foreach (var p in Pets)
         {
             if (p._tipsyUntil > 0 && p._tipsyUntil <= now)

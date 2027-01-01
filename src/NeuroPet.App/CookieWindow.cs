@@ -18,7 +18,8 @@ internal sealed class CookieWindow : Window
     internal bool Flying => _flying;
     internal Treat Kind { get; init; }
     internal bool Discarded => Kind == Treat.Cork || Kind == Treat.BananaRum && Bites >= 2;
-    private int Lifetime => Kind == Treat.Cork ? 6000 : Discarded ? 20000 : 360000;
+    private int Lifetime => Kind == Treat.Cork ? 6900 : Discarded ? 20900 : 360000;
+    internal static double DiscardOpacity(long remaining) => Math.Clamp(remaining / 900d, 0, 1);
     internal void LaunchCork(bool right, double scale)
     {
         _velocity = new Vector((right ? -170 : 170) * scale, -750 * scale);
@@ -89,6 +90,8 @@ internal sealed class CookieWindow : Window
     private bool _pouring;
     private readonly System.Windows.Threading.DispatcherTimer _pour = new(
         System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(85) };
+    private readonly System.Windows.Threading.DispatcherTimer _fade = new(
+        System.Windows.Threading.DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(33) };
 
     internal PetReplay.Layer? Picture => _image.Source is { IsFrozen: true } source
         ? new(source, new Rect(Left, Top, Width, Height), false, _spin.Angle) : null;
@@ -109,6 +112,8 @@ internal sealed class CookieWindow : Window
         Cursor = System.Windows.Input.Cursors.Hand;
         MouseLeftButtonDown += (_, e) =>
         {
+            if (Kind == Treat.Cork) return;
+            _fade.Stop(); Opacity = 1;
             _target = null;
             _catchAfter = 0;
             _grab = e.GetPosition(this);
@@ -146,12 +151,18 @@ internal sealed class CookieWindow : Window
         };
         MouseRightButtonUp += (_, _) =>
         {
+            if (Kind == Treat.Cork) return;
             _pour.Stop();
             if (!_pouring && !_held) Close();
             _pouring = false;
         };
         _flight.Tick += Render;
-        Closed += (_, _) => { _pour.Stop(); _flight.Stop(); };
+        _fade.Tick += (_, _) =>
+        {
+            Opacity = DiscardOpacity(Expires - Environment.TickCount64);
+            if (Opacity <= 0) Close();
+        };
+        Closed += (_, _) => { _pour.Stop(); _flight.Stop(); _fade.Stop(); };
     }
 
     public void Offer(Rect area, Point center, double scale, string? victim = null, int bites = 0, bool won = false, bool small = false)
@@ -166,6 +177,8 @@ internal sealed class CookieWindow : Window
         _area = area;
         _scale = scale;
         Expires = Environment.TickCount64 + Lifetime;
+        Opacity = 1;
+        Cursor = Kind == Treat.Cork ? System.Windows.Input.Cursors.Arrow : System.Windows.Input.Cursors.Hand;
         _radius = (Kind == Treat.Cork ? 6 : Kind != Treat.Cookie ? 25 : small ? 11 : 21) * scale;
         Width = Height = 2 * _radius;
         _image.Source = Kind != Treat.Cookie ? TreatArt.Draw(Kind, Bites) : new ImagePair(Path.Combine(_pack, "ui", $"cookie_{Bites}.png"), null).Get(false).Source;
@@ -245,8 +258,8 @@ internal sealed class CookieWindow : Window
             if (!Discarded && Catchable && _feed(this)) { Close(); return; }
             if (!_flying)
             {
-                if (Discarded) Expires = now + Lifetime;
-                if (Kind != Treat.Cookie) _spin.Angle = 0;
+                if (Discarded) { Expires = now + Lifetime; _fade.Start(); }
+                if (Kind != Treat.Cookie && Kind != Treat.Cork) _spin.Angle = 0;
                 _flight.Stop();
                 break;
             }

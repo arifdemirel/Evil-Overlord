@@ -1619,6 +1619,13 @@ static partial class Program
             for (int wait=0; wait < 48 && !turtle.Tipsy; wait++) await Task.Delay(100);
             Check(turtle.Tipsy && turtle.InHand.Source == null && app.Windows.OfType<CookieWindow>().Any(c => c.Kind == Treat.BananaRum && c.Discarded),
                 "Tuteling finishes drinking and leaves an empty bottle");
+            var cork = app.Windows.OfType<CookieWindow>().Single(c => c.Kind == Treat.Cork);
+            for (int wait = 0; wait < 80 && cork.Flying; wait++) await Task.Delay(100);
+            Check(!cork.Flying && cork.IsVisible && cork.Opacity == 1, "cork settles and retains its visible pose");
+            await Task.Delay((int)Math.Clamp(cork.Expires - Environment.TickCount64 - 450, 0, 8000));
+            Check(cork.IsVisible && cork.Opacity is > 0 and < 1, "settled cork visibly fades before disappearing");
+            await Task.Delay(700);
+            Check(!cork.IsLoaded, "faded cork closes after its timeout");
             Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Sober up"));
             Check(!turtle.Tipsy, "sober up clears the wobble");
             Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Clear snacks"));
@@ -2225,7 +2232,7 @@ static partial class Program
                 var preferences = new PetSettings();
                 var settings = new SettingsWindow(preferences, new[] { "Eviling" }, _ => { }, false);
                 settings.Show();
-                Check(settings.FindName("LanguageBox") == null && ((ComboBox)settings.FindName("EngineBox")).Items.Count == 3, "settings window");
+                Check(settings.FindName("LanguageBox") == null && ((ComboBox)settings.FindName("EngineBox")).Items.Count == 4, "settings window");
                 Check(new PetSettings().MicrophoneAccess == MicrophoneConsent.Ask &&
                     settings.FindName("MicAccessBox") is ComboBox { SelectedIndex: 0, IsEnabled: false },
                     "microphone permission defaults to ask and is primary-only");

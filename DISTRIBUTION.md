@@ -4,6 +4,8 @@ Evil Pet is an unofficial English-language C# adaptation of [NeuroPet](https://g
 
 ## Code and notices
 
+**Modified 2027-01-01.** Corks keep their landing rotation; discarded corks and empty bottles fade out after resting, matching the original timing.
+
 **Modified 2027-01-01.** The reminder and hide-and-seek discovery bell and the banana-rum cork pop follow the generated sounds in NeuroPet's `AudioOut.java` and `Props.java`.
 
 **Modified 2026-12-31.** The English C# adaptation adjusts head targeting, petting, pickup gestures, heart motion and turtle shell movement to follow the Java behavior at different sprite sizes.

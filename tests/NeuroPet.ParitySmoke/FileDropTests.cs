@@ -16,6 +16,9 @@ static partial class Program
             "banana rum cork sound matches the reference Java PCM wave");
         WaveVolume.Scale(cork, 0);
         Check(cork.Skip(44).All(b => b == 0), "cork sound respects dialogue volume");
+        Check(CookieWindow.DiscardOpacity(901) == 1 && CookieWindow.DiscardOpacity(900) == 1 &&
+            CookieWindow.DiscardOpacity(450) == .5 && CookieWindow.DiscardOpacity(0) == 0,
+            "discarded corks and bottles fade over the original 900 milliseconds");
         var root = Directory.CreateTempSubdirectory("pet-drop-");
         var folder = root.CreateSubdirectory("my folder.png");
         try
