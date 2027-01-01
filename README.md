@@ -12,7 +12,7 @@
 
 The curated asset pack is for noncommercial use and contains four characters, with simplified cookie and lamp artwork. It does not include audio, accessories, or every original character or photo pose. See the notices inside the pack.
 
-For pre-generated English dialogue, optionally download **EvilPet-Generated-Voices.zip** from the release. With the characters installed, choose that ZIP under **Tools → Updates and assets**, then restart. Existing recordings take priority and personal sounds, songs and settings are preserved. The generated pack includes attribution and source information; personalized and variable lines still use the selected live voice.
+For pre-generated English dialogue, optionally download **EvilPet-Generated-Voices.zip** from the release. With the characters installed, choose that ZIP under **Tools → Updates and assets**, then restart. Existing recordings take priority and personal sounds, songs and settings are preserved. The generated pack contains compressed AAC clips and includes attribution and source information; personalized and variable lines still use the selected live voice.
 
 ## Updating
 

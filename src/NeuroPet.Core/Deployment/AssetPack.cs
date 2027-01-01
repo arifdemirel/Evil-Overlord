@@ -170,13 +170,16 @@ public static class AssetPack
             if (row.Length != 3 || row[0] is not ("Neuron" or "Eviling") || row[1].Length is 0 or > 500 ||
                 row[1].Any(char.IsControl) || !keys.Add((row[0], row[1]))) throw Invalid();
             string stem = Path.GetFileNameWithoutExtension(row[2]);
+            string extension = Path.GetExtension(row[2]);
             if (Path.GetFileName(row[2]) != row[2] || stem.Length is < 1 or > 64 || !stem.All(char.IsAsciiHexDigit) ||
-                !row[2].EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+                !extension.Equals(".wav", StringComparison.OrdinalIgnoreCase) && !extension.Equals(".m4a", StringComparison.OrdinalIgnoreCase)) throw Invalid();
             string file = Path.Combine(dir, row[0], row[2]);
             if (!expected.Add(Path.GetFullPath(file)) || !File.Exists(file)) throw Invalid();
             using var input = File.OpenRead(file);
-            if (input.Length < 44 || input.Read(header) != header.Length ||
-                !header[..4].SequenceEqual("RIFF"u8) || !header[8..].SequenceEqual("WAVE"u8)) throw Invalid();
+            if (input.Length < 44 || input.Read(header) != header.Length) throw Invalid();
+            if (extension.Equals(".wav", StringComparison.OrdinalIgnoreCase)
+                ? !header[..4].SequenceEqual("RIFF"u8) || !header[8..].SequenceEqual("WAVE"u8)
+                : !header[4..8].SequenceEqual("ftyp"u8)) throw Invalid();
         }
         if (keys.Count == 0) throw Invalid();
         foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
@@ -231,9 +234,23 @@ public static class AssetPack
             if (row.Length != 3 || row[0] is not ("Neuron" or "Eviling")) continue;
             string name = Path.GetFileNameWithoutExtension(row[2]);
             if (name.Length == 0 || !name.All(char.IsAsciiHexDigit)) continue;
+            string oldWav = Path.Combine(old, row[0], name + ".wav");
+            string oldAac = Path.Combine(old, row[0], name + ".m4a");
+            string newAac = Path.Combine(target, row[0], name + ".m4a");
+            if (File.Exists(oldWav) && !File.Exists(oldAac) && File.Exists(newAac))
+            {
+                // Lookup prefers M4A for the same stem. Give the old WAV its
+                // own stem so a new compressed file cannot override it.
+                string alias;
+                do { alias = Guid.NewGuid().ToString("N"); }
+                while (File.Exists(Path.Combine(target, row[0], alias + ".wav")) || File.Exists(Path.Combine(target, row[0], alias + ".m4a")));
+                File.Copy(oldWav, Path.Combine(target, row[0], alias + ".wav"));
+                output.WriteLine(row[0] + "\t" + row[1] + "\t" + alias + ".wav");
+                continue;
+            }
             if (incoming.TryGetValue((row[0], row[1]), out string? generated) &&
                 name.Equals(generated, StringComparison.OrdinalIgnoreCase)) continue;
-            if (File.Exists(Path.Combine(old, row[0], name + ".wav")) || File.Exists(Path.Combine(old, row[0], name + ".m4a")))
+            if (File.Exists(oldWav) || File.Exists(oldAac))
                 output.WriteLine(line);
         }
     }

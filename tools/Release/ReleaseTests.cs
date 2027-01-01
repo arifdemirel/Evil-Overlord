@@ -49,7 +49,7 @@ internal static class ReleaseTests
         return result.ToArray();
     }
 
-    private static byte[] VoiceZip(string manifest, bool clip = true, string? extra = null)
+    private static byte[] VoiceZip(string manifest, bool clip = true, string? extra = null, bool aac = false)
     {
         using var result = new MemoryStream();
         using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
@@ -64,9 +64,10 @@ internal static class ReleaseTests
             if (extra != null) Text(extra, "bad");
             if (clip)
             {
-                using var stream = zip.CreateEntry("voice/en/Neuron/abc.wav").Open();
+                using var stream = zip.CreateEntry("voice/en/Neuron/abc." + (aac ? "m4a" : "wav")).Open();
                 var wave = new byte[44];
-                "RIFF"u8.CopyTo(wave); "WAVE"u8.CopyTo(wave.AsSpan(8));
+                if (aac) "ftyp"u8.CopyTo(wave.AsSpan(4));
+                else { "RIFF"u8.CopyTo(wave); "WAVE"u8.CopyTo(wave.AsSpan(8)); }
                 stream.Write(wave);
             }
         }
@@ -192,6 +193,16 @@ internal static class ReleaseTests
             AssetPack.Apply(app);
             Assert(File.ReadAllLines(Path.Combine(english, "manifest.tsv")).Length == 2,
                 "reimporting a voice pack does not duplicate its manifest entries");
+            File.WriteAllBytes(archive, VoiceZip("Neuron\tNew line.\tabc.m4a\n", aac: true));
+            AssetPack.Stage(app, archive, null, default);
+            AssetPack.Apply(app);
+            Assert(File.Exists(Path.Combine(english, "Neuron", "abc.m4a")) &&
+                File.ReadAllText(Path.Combine(english, "manifest.tsv")).Contains("Neuron\tNew line.\tabc.m4a"),
+                "voice import accepts verified AAC clips");
+            var oldRow = File.ReadAllLines(Path.Combine(english, "manifest.tsv"))
+                .Select(line => line.Split('\t')).First(row => row.Length == 3 && row[1] == "Hello." && row[2] != "123.wav");
+            Assert(oldRow[2] != "abc.wav" && File.ReadAllBytes(Path.Combine(english, "Neuron", oldRow[2])).AsSpan(0, 4).SequenceEqual("RIFF"u8),
+                "an existing WAV retains priority when a new AAC clip uses the same stem");
         }
         finally { Directory.Delete(root, true); }
     }
