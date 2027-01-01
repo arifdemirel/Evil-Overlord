@@ -602,6 +602,11 @@ public partial class MainWindow
         try
         {
             var player = _recording = new MediaPlayer { Volume = Math.Clamp(_settings.VoiceVolume, 0, 100) / 100d };
+            if (timing == _captionTiming && timing?.Typing == true && Bubble.Visibility == Visibility.Visible)
+            {
+                timing.Hold(Environment.TickCount64);
+                _bubbleUntil = _bubbleUntil.AddMilliseconds(1500);
+            }
             player.MediaOpened += (_, _) =>
             {
                 if (_recording != player) return;
@@ -609,19 +614,21 @@ public partial class MainWindow
                 opened?.Invoke();
                 if (player.NaturalDuration.HasTimeSpan)
                     SyncSpeech(timing, player.NaturalDuration.TimeSpan.TotalSeconds);
+                else timing?.Release(Environment.TickCount64);
+                player.Play();
             };
             player.MediaFailed += (_, e) =>
             {
                 if (_recording != player) return;
                 SpeechServices.VoiceDiagnostic($"recording failed {Path.GetFileName(file)}", e.ErrorException);
+                timing?.Release(Environment.TickCount64);
                 StopVoice();
                 failed();
             };
             player.MediaEnded += (_, _) => { if (_recording == player) { SpeechServices.VoiceDiagnostic($"recording ended {Path.GetFileName(file)}"); StopVoice(); } };
             player.Open(new Uri(file));
-            player.Play();
             return true;
         }
-        catch { StopVoice(); return false; }
+        catch { timing?.Release(Environment.TickCount64); StopVoice(); return false; }
     }
 }

@@ -150,6 +150,27 @@ static partial class Program
                     player.Play();
                     await Task.Delay(200);
                     player.Close();
+                    const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                    var settingsField = typeof(MainWindow).GetField("_settings", flags)!;
+                    var petSettings = (NeuroPet.Core.PetSettings)settingsField.GetValue(pet)!;
+                    petSettings.Typewriter = true;
+                    petSettings.VoiceVolume = 0;
+                    typeof(MainWindow).GetMethod("ShowBubble", flags)!.Invoke(pet, ["Testing synchronized recorded speech.", false]);
+                    var caption = (CaptionTiming)typeof(MainWindow).GetField("_captionTiming", flags)!.GetValue(pet)!;
+                    bool started = (bool)typeof(MainWindow).GetMethod("TryPlayRecording", flags)!
+                        .Invoke(pet, [importedVoice, caption, (Action)(() => { }), null])!;
+                    Check(started && caption.Progress(Environment.TickCount64) == 0,
+                        "recorded speech holds the typewriter until playback opens");
+                    var livePlayer = (System.Windows.Media.MediaPlayer)typeof(MainWindow).GetField("_recording", flags)!.GetValue(pet)!;
+                    var begun = new TaskCompletionSource<bool>();
+                    livePlayer.MediaOpened += (_, _) => begun.TrySetResult(true);
+                    livePlayer.MediaFailed += (_, _) => begun.TrySetResult(false);
+                    bool openedInApp = await Task.WhenAny(begun.Task, Task.Delay(5000)) == begun.Task && await begun.Task;
+                    await Task.Delay(200);
+                    Check(openedInApp && caption.Progress(Environment.TickCount64) > 0 &&
+                        pet.Bubble.Visibility == Visibility.Visible && livePlayer.Position > TimeSpan.Zero,
+                        "recorded speech plays while the bubble text reveals");
+                    typeof(MainWindow).GetMethod("StopVoice", flags)!.Invoke(pet, null);
                 }
                 using var updates = new UpdateHost();
                 var controls = new DistributionWindow(updates);

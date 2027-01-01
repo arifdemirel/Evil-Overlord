@@ -94,6 +94,19 @@ static partial class Program
         Check(invalid.SyncVoice(50, double.NaN) == 0 && invalid.SyncVoice(100, -1) == 0 &&
             invalid.SyncVoice(150, 301) == 0 && invalid.Progress(551) == 1,
             "invalid voice durations leave natural timing intact");
+        var prerecorded = new CaptionTiming(1000, 100, 4, true, true);
+        prerecorded.Hold(1000);
+        Check(prerecorded.Progress(1800) == 0, "recorded dialogue waits for the media to open before revealing text");
+        prerecorded.SyncVoice(1800, 2);
+        Check(prerecorded.Progress(1800) == 0 && prerecorded.Progress(2700) > .49 && prerecorded.Progress(3600) == 1,
+            "recorded dialogue reveals alongside the clip from playback start");
+        var stalled = new CaptionTiming(1000, 100, 4, true, true);
+        stalled.Hold(1000);
+        Check(stalled.Progress(2499) == 0 && stalled.Progress(3000) > 0,
+            "a stalled media open cannot hold the caption indefinitely");
+        var failed = new CaptionTiming(1000, 100, 4, true, true);
+        failed.Hold(1000); failed.Release(1400);
+        Check(failed.Progress(1500) > 0, "failed recording releases caption timing for fallback speech");
         var due = DateTimeOffset.UtcNow;
         var turn = new SpeechTurn(due).Postpone(due);
         Check(turn.Due == due.AddMilliseconds(300), "a busy speaker postpones a reply without blocking the UI");
