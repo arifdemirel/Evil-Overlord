@@ -154,10 +154,10 @@ static partial class Program
                 using var updates = new UpdateHost();
                 var controls = new DistributionWindow(updates);
                 controls.Show();
-                Check(!updates.Configured && !controls.Check.IsEnabled && controls.DropArea.IsEnabled,
-                    "offline preview keeps ZIP import enabled without a release channel");
+                Check(controls.Check.IsEnabled == updates.Configured && controls.DropArea.IsEnabled,
+                    "asset import remains available with or without a signed release channel");
                 Check(controls.Download.Visibility == Visibility.Collapsed && controls.Skip.Visibility == Visibility.Collapsed,
-                    "offline preview offers no unsigned download or skip");
+                    "update actions stay hidden until a release is offered");
                 controls.Close();
                 var now = DateTimeOffset.UtcNow;
                 Check(UpdateHost.Due(null, now) && !UpdateHost.Due(now.AddHours(-23), now) &&
