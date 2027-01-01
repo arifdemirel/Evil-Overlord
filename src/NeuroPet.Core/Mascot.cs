@@ -1351,6 +1351,14 @@ public sealed class Mascot : IGround
         _hidingPose = _action;
     }
 
+    public void FinishHiding(bool fall)
+    {
+        if (!InHidingPose) return;
+        _hidingPose = null;
+        if (fall || !IsOnGround(Anchor)) ReleaseDrag();
+        else _action = new StayAction(_frames["stay"], .6);
+    }
+
     public void Sit() => _action = new PerformAction(_frames["sit"], 10);
     public bool PushShell(double push, double scale, Func<double, double, double>? contact = null)
     {

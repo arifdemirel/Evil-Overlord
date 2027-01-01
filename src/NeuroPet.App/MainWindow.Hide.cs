@@ -138,6 +138,7 @@ public partial class MainWindow
     private int _hideGeneration;
     private int _hideTicket;
     internal bool IsHiding => _hiding != null;
+    internal HideRound? ActiveHideRound => _hideRound;
 
     private HidingPlace? FindSpot(List<(nint Handle, Rect Bounds)> windows)
     {
@@ -213,8 +214,15 @@ public partial class MainWindow
         var windows = await Task.Run(WindowScanner.HidingWindows);
         if (!IsLoaded || _hideRound != round) return;
         var spot = FindSpot(windows);
-        round.FinishSearch(Environment.TickCount64, spot != null);
+        CompleteHideSearch(round, spot, Environment.TickCount64);
+    }
+
+    internal void CompleteHideSearch(HideRound round, HidingPlace? spot, long now)
+    {
+        if (!IsLoaded || _hideRound != round || !round.Searching) return;
+        round.FinishSearch(now, spot != null);
         if (spot != null) _hiding = spot;
+        else if (Account != "Tuteling") Respond(EventLine("hide.nowhere", "I couldn't find a place to hide."));
     }
 
     private async void UpdateHiding()
@@ -250,10 +258,10 @@ public partial class MainWindow
         if (round.BeginSearch(now)) FindAfterCountdown(round);
         if (round.PeekAt == null)
         {
-            Bubble.Visibility = Visibility.Collapsed;
+            if (round.BackAt == null) Bubble.Visibility = Visibility.Collapsed;
             if (round.BackAt is long back && now - back >= 520)
             {
-                EndHiding(EventLine("hide.nowhere", "I couldn't find a place to hide."));
+                EndHiding(fall: false);
                 return;
             }
             if (now >= round.Start + 520 && round.BackAt == null) { Sprite.Opacity = 0; return; }
@@ -324,7 +332,7 @@ public partial class MainWindow
             Respond(EventLine("hide.found", clicked ? "You found me!" : "There goes my hiding place!"));
     }
 
-    internal void EndHiding(string? message = null)
+    internal void EndHiding(string? message = null, bool fall = true)
     {
         _hideTicket++; // Also cancel a participant still waiting for the opening line or a group turn.
         if (_hiding == null) return;
@@ -332,7 +340,7 @@ public partial class MainWindow
         _hideRound = null;
         Sprite.Clip = null;
         Sprite.Opacity = 1;
-        if (_mascot.InHidingPose) _mascot.ReleaseDrag();
+        _mascot.FinishHiding(fall);
         if (message != null && Account != "Tuteling") Respond(message);
     }
 

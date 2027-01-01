@@ -1,10 +1,11 @@
 using System.Windows;
+using System.IO;
 using NeuroPet.App;
 using NeuroPet.Core;
 
 static partial class Program
 {
-    private static void TestHideRounds()
+    private static void TestHideRounds(string root)
     {
         Check(HideRound.OpeningDelay(0, false) == 600 && HideRound.OpeningDelay(599, true) == 1 &&
             HideRound.OpeningDelay(600, false) == 0, "hiding allows at least 600 ms for the opening line");
@@ -54,6 +55,19 @@ static partial class Program
         back.FinishSearch(2100, false);
         Check(!back.CanFind(2350) && !back.BeginSearch(2440) && back.Down(2360) == 99 && back.Down(2620) == 0,
             "a missing window brings the pet back at the original position without a find");
+        var returning = new Mascot(new Rect(0, 0, 1000, 400), Path.Combine(root, "img", "Eviling")) { ScanWindows = false };
+        returning.Anchor = new Point(500, 400);
+        returning.BeginHiding();
+        returning.FinishHiding(false);
+        Check(returning.IsFree && returning.Activity != "falling", "returning from a missing hiding place resumes on the ground without a fall");
+        returning.BeginHiding();
+        returning.FinishHiding(true);
+        Check(returning.Activity == "falling", "being found still starts the falling animation");
+        returning.Anchor = new Point(500, 200);
+        returning.BeginHiding();
+        returning.FinishHiding(false);
+        Check(returning.Activity == "falling", "a missing original support still lets the returning pet fall");
+        returning.CancelPreloading();
         Rect desktop = new(-1200, 0, 1200, 800), window = new(-900, 100, 500, 600);
         var side = new HidingPlace(23, window, 1, 599, Rect.Empty);
         var top = side with { Side = 0, Along = 420 };

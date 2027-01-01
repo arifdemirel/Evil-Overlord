@@ -695,7 +695,7 @@ static partial class Program
         TestRpsFormation(root);
         TestCursorChase(root);
         TestManualClimbs(root);
-        TestHideRounds();
+        TestHideRounds(root);
         TestCelebrations(root);
         TestDesktopControls(root);
         TestJavaRequests();
@@ -2001,6 +2001,18 @@ static partial class Program
                 Check(window.IsHiding && window.Sprite.Clip != null, "a hiding pet peeks out from a clipped edge");
                 Choose(Sub(play,"Games"),"Come out");
                 Check(!window.IsHiding && window.Sprite.Clip == null && window.Sprite.Opacity == 1, "ending hide-and-seek restores interaction");
+                window.HideAt(new HidingPlace(23, new Rect(200,200,360,360),0,180,new Rect(336,134,88,66)), -600);
+                var lostSpot = window.ActiveHideRound!;
+                Check(lostSpot.BeginSearch(lostSpot.SearchAt), "missing hiding place test begins a window search");
+                window.CompleteHideSearch(lostSpot, null, Environment.TickCount64);
+                Check(window.IsHiding && window.Bubble.Visibility == Visibility.Visible,
+                    "a missing hiding place is announced as the return begins");
+                await Task.Delay(200);
+                Check(window.IsHiding && window.Bubble.Visibility == Visibility.Visible,
+                    "the missing-place bubble stays visible while the pet rises");
+                await Task.Delay(450);
+                Check(!window.IsHiding && window.Bubble.Visibility == Visibility.Visible,
+                    "the pet finishes returning without restarting the missing-place reply");
                 var moveMenu = Sub(Sub(window.ContextMenu, "Movement"), "Window tricks");
                 Check(Sub(moveMenu,"Carry and throw a window") != null && Sub(moveMenu,"Run and throw a window") != null &&
                     !PetSettings.Load().AutoWindowThrows, "window play commands are available with automatic movement off");
