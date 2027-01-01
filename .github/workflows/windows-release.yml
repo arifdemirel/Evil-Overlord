@@ -65,6 +65,24 @@ jobs:
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]]
-          gh release create "v$RELEASE_VERSION" --repo "$RELEASE_REPO" --draft \
-            --title "Evil Pet $RELEASE_VERSION" --notes "Windows x64. Requires .NET 10 Desktop Runtime. Download the separate English asset pack for first use." \
-            "$OUT/EvilPet-Windows.zip" "$OUT/EvilPet-Source.zip" "$OUT/EvilPet-update.json" "$OUT/EvilPet-update.zip"
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.parse, urllib.request
+          repo, version = os.environ['RELEASE_REPO'], os.environ['RELEASE_VERSION']
+          headers = {'Authorization': 'Bearer ' + os.environ['GH_TOKEN'],
+                     'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28'}
+          payload = json.dumps({'tag_name': 'v' + version, 'name': 'Evil Pet ' + version,
+              'body': 'Windows x64. Requires .NET 10 Desktop Runtime and a separately supplied asset pack.',
+              'draft': True, 'prerelease': False}).encode()
+          request = urllib.request.Request('https://api.github.com/repos/' + repo + '/releases', payload,
+                                           {**headers, 'Content-Type': 'application/json'}, method='POST')
+          with urllib.request.urlopen(request, timeout=60) as response:
+              release = json.load(response)
+          upload = release['upload_url'].split('{', 1)[0]
+          for name in ('EvilPet-Windows.zip', 'EvilPet-Source.zip', 'EvilPet-update.json', 'EvilPet-update.zip'):
+              data = (pathlib.Path(os.environ['OUT']) / name).read_bytes()
+              request = urllib.request.Request(upload + '?' + urllib.parse.urlencode({'name': name}), data,
+                  {**headers, 'Content-Type': 'application/octet-stream'}, method='POST')
+              with urllib.request.urlopen(request, timeout=120) as response:
+                  print('Uploaded', name, response.status)
+          print('Draft:', release['html_url'])
+          PY
