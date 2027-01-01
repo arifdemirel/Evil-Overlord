@@ -98,7 +98,9 @@ try
                     source.CreateEntryFromFile(file, relative);
             }
         foreach (string file in new[] { "LICENSE", "DISTRIBUTION.md", "RELEASES.md", "quick_start.bat", "global.json",
-            "tools/native_update.ps1", "tools/Install-VoiceGpu.ps1", "tools/ubuntu-runner.sh", ".github/actionlint.yaml", ".github/workflows/windows-release.yml" })
+            "tools/native_update.ps1", "tools/Install-VoiceGpu.ps1", "tools/ubuntu-runner.sh",
+            "tools/generate_voice_pack.py", "tools/encode_voice_pack.py", "tools/package_voice_pack.py",
+            ".github/actionlint.yaml", ".github/workflows/windows-release.yml" })
             source.CreateEntryFromFile(file, file);
     }
     var bytes = File.ReadAllBytes(update);
