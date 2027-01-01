@@ -26,6 +26,11 @@ static partial class Program
             Request("sing Hide and Seek") == "requestSong", "negations, anecdotes and song titles do not start a game");
 
         var round = new HideRound(600, 2000, 0);
+        Check(HideRound.Seed(0) == 0 && HideRound.Seed(.5) == 4.5 && HideRound.Seed(1) < 9 &&
+            !new HideRound(0, 0, HideRound.Seed(.5)).LookRight(0) &&
+            new HideRound(0, 0, HideRound.Seed(.5001)).LookRight(0) &&
+            new HideRound(0, 0, 0).LookRight(1) && !new HideRound(0, 0, 9).LookRight(-1),
+            "hiding sway seed and top-facing choice follow the original range");
         Check(round.Down(0) == 0 && round.Down(860) == 33 && round.Down(1120) == 132 &&
             !round.BeginSearch(3119) && !round.CanFind(1120), "the pet sinks over 520 ms and cannot be found while away");
         Check(round.BeginSearch(3120) && !round.BeginSearch(3121) && !round.CanFind(6000) && !round.Won(90000),

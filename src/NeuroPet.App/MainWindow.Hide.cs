@@ -72,6 +72,9 @@ internal sealed class HideOpening(int characters)
 // dispatcher, and the search clock starts only once a real spot is ready.
 internal sealed class HideRound(long start, int away, double seed)
 {
+    // The reference uses a seed in [0, 9), both as the sway phase and to
+    // choose the direction when peeking over a window.
+    internal static double Seed(double sample) => Math.Clamp(sample, 0, Math.BitDecrement(1d)) * 9;
     internal static int OpeningDelay(long elapsed, bool speaking) => elapsed < 600 ? (int)(600 - elapsed)
         : speaking && elapsed < 9600 ? (int)Math.Min(80, 9600 - elapsed) : 0;
 
@@ -200,7 +203,7 @@ public partial class MainWindow
     {
         _hideStart = _mascot.Anchor;
         _hiding = spot;
-        _hideRound = new HideRound(Environment.TickCount64 + delay, Random.Shared.Next(1560, 3121), Random.Shared.NextDouble() * Math.Tau);
+        _hideRound = new HideRound(Environment.TickCount64 + delay, Random.Shared.Next(1560, 3121), HideRound.Seed(Random.Shared.NextDouble()));
         _mascot.BeginHiding();
     }
 
@@ -306,10 +309,10 @@ public partial class MainWindow
     private async void FinishFind(bool clicked)
     {
         EndHiding();
-        StopVoice();
-        Bubble.Visibility = Visibility.Collapsed;
         if (clicked)
         {
+            StopVoice();
+            Bubble.Visibility = Visibility.Collapsed;
             Journal.Count("Hide-and-seek finds");
             SaveMemory();
             if (!Primary._settings.Muted && !_locked && !_busy && !_gameMode && !Memory.Silent(DateTimeOffset.Now))
