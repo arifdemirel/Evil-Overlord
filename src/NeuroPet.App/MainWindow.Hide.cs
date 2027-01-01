@@ -313,7 +313,7 @@ public partial class MainWindow
             Journal.Count("Hide-and-seek finds");
             SaveMemory();
             if (!Primary._settings.Muted && !_locked && !_busy && !_gameMode && !Memory.Silent(DateTimeOffset.Now))
-                System.Media.SystemSounds.Asterisk.Play();
+                ReferenceChime.Play();
         }
         int spoken = _speechGeneration, game = Primary._hideGeneration, ticket = _hideTicket;
         await Task.Delay(150);

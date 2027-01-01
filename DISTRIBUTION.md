@@ -4,6 +4,8 @@ Evil Pet is an unofficial English-language C# adaptation of [NeuroPet](https://g
 
 ## Code and notices
 
+**Modified 2027-01-01.** The reminder and hide-and-seek discovery bell follows the generated chime in NeuroPet’s `AudioOut.java`.
+
 **Modified 2026-12-31.** Four opt-in microphone modes include the existing push-to-talk and three hands-free modes. Hands-free speech audio stays in memory and is sent only to local Whisper. The microphone setting and private drafts are not distributed.
 
 **Modified 2026-12-31.** Chat fields send on Enter and insert a new line with Shift+Enter. The Unsloth token can be saved with explicit consent using Windows current-user encryption. A saved token is local private data, not part of the release. Installed Live Voice starts on demand and restarts after becoming idle.

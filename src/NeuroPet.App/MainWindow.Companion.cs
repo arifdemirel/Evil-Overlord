@@ -70,7 +70,7 @@ public partial class MainWindow
             if (fired != null || reward || breakOver)
             {
                 if (_settings.CanChime(_gameMode || _busy || Memory.Silent(now)))
-                    System.Media.SystemSounds.Asterisk.Play();
+                    ReferenceChime.Play();
                 ShowReminderNotice();
             }
             if (changed) RefreshReminderList();

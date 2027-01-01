@@ -5,6 +5,11 @@ static partial class Program
 {
     static void CheckDropReceipt()
     {
+        var chime = ReferenceChime.CreateWave();
+        Check(chime.Length == 50758 && System.Text.Encoding.ASCII.GetString(chime, 0, 4) == "RIFF" &&
+            System.Text.Encoding.ASCII.GetString(chime, 8, 4) == "WAVE" &&
+            BitConverter.ToInt32(chime, 24) == 22050 && chime.Skip(44).Any(b => b != 0),
+            "reference reminder and hide-and-seek chime is an audible 1.15 second PCM wave");
         var root = Directory.CreateTempSubdirectory("pet-drop-");
         var folder = root.CreateSubdirectory("my folder.png");
         try
