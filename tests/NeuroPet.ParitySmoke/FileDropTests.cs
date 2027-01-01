@@ -10,6 +10,12 @@ static partial class Program
             System.Text.Encoding.ASCII.GetString(chime, 8, 4) == "WAVE" &&
             BitConverter.ToInt32(chime, 24) == 22050 && chime.Skip(44).Any(b => b != 0),
             "reference reminder and hide-and-seek chime is an audible 1.15 second PCM wave");
+        var cork = ReferenceCork.CreateWave();
+        Check(Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(cork)) ==
+            "37EF6CE54C81874659C730FC27240A0BB0D4D2080DE46899357DF4C6E7CC9D68",
+            "banana rum cork sound matches the reference Java PCM wave");
+        WaveVolume.Scale(cork, 0);
+        Check(cork.Skip(44).All(b => b == 0), "cork sound respects dialogue volume");
         var root = Directory.CreateTempSubdirectory("pet-drop-");
         var folder = root.CreateSubdirectory("my folder.png");
         try

@@ -153,7 +153,7 @@ public partial class MainWindow
             _protestAt = now + 300;
         }
         if (!autoplay && _robber == null && _shareWith == null) return;
-        if (SpeechEnabled && autoplay && now >= _nextGuard && meal.Removed < 4 && _settings.DialogueBubbles)
+        if (DialogueAllowed && autoplay && now >= _nextGuard && meal.Removed < 4 && _settings.DialogueBubbles)
         {
             var cursor = System.Windows.Forms.Cursor.Position;
             var point = new Point(cursor.X / _mascot.DpiX, cursor.Y / _mascot.DpiY);

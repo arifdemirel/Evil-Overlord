@@ -109,6 +109,7 @@ public partial class MainWindow
     {
         bool changing = _mascot.IsChanging;
         bool sliding = _mascot.Sliding;
+        _mascot.MotionScale = _scale;
         _mascot.Tick(dt);
         if (sliding && !_mascot.Sliding && _mascot.CurrentOnGround && Random.Shared.NextDouble() < .6)
             ShellLine("slide.end", 700);

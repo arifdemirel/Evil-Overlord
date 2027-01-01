@@ -42,10 +42,9 @@ public partial class MainWindow
     {
         long now = Environment.TickCount64;
         var head = PetData.Head(_mascot.CharacterName, _lastPair!.Name).Bounds;
-        head.Intersect(new Rect(0, 0, width / _scale, height / _scale));
-        double x = head.IsEmpty ? 0 : head.Left + head.Width / 2 - width / _scale / 2;
-        middle += (mirror ? -x : x) * _scale;
-        above += Math.Max(height / 8, head.IsEmpty ? 0 : head.Top * _scale);
+        var origin = HeartMotion.Origin(head, width, height, _scale, mirror);
+        middle += origin.X - width / 2;
+        above += origin.Y;
         for (int i = _hearts.Count - 1; i >= 0; i--)
         {
             var (glyph, born, motion) = _hearts[i];
@@ -54,9 +53,9 @@ public partial class MainWindow
             glyph.Opacity = pose.Opacity;
             var m = Matrix.Identity;
             m.Translate(-10, -10);
-            m.Scale(pose.Size * _scale, pose.Size * _scale);
+            m.Scale(pose.Size, pose.Size);
             m.Rotate(pose.Angle);
-            m.Translate(middle + pose.X * _scale, above + pose.Y * _scale);
+            m.Translate(middle + pose.X, above + pose.Y);
             ((MatrixTransform)glyph.RenderTransform).Matrix = m;
         }
     }
@@ -156,12 +155,12 @@ public partial class MainWindow
         bool paper = DropPaper.Visibility == Visibility.Visible;
         double paperBottom = (Account == "Tuteling" ? 8 : 30) * _scale;
         if (paper) above = Math.Max(above, paperBottom + 122 * _scale - h);
-        if (_hearts.Count > 0) above = Math.Max(above, 86 * _scale - h / 8);
+        if (_hearts.Count > 0) above = Math.Max(above, 86 - (int)h / 8);
         double below = Math.Max(0, art.Bottom * _scale - h);
         bool bubble = Bubble.Visibility == Visibility.Visible;
         double caption = bubble ? Bubble.DesiredSize.Height : 0;
         double contentWidth = Math.Max(w + 2 * side, paper ? 180 * _scale : 0);
-        if (_hearts.Count > 0) contentWidth = Math.Max(contentWidth, 150 * _scale);
+        if (_hearts.Count > 0) contentWidth = Math.Max(contentWidth, 150);
         Width = Math.Max(contentWidth, bubble ? BubbleText.MaxWidth + 34 : 0);
         double baseHeight = h + above + below + caption;
 
@@ -256,13 +255,8 @@ public partial class MainWindow
         Primary.ShowBubble(_clickThrough ? "Click through is on. Turn it off from the tray." : "Mouse input restored.");
     }
 
-    private void AddDesktopMenus()
+    private void AddDesktopMenus(MenuItem movement, MenuItem outfits)
     {
-        var movement = new MenuItem { Header = "Movement" };
-        var outfits = new MenuItem { Header = "Accessories" };
-        ContextMenu.Items.Add(movement);
-        ContextMenu.Items.Add(outfits);
-
         MenuItem Move(string label, Action run)
         {
             var menu = new MenuItem { Header = label };
@@ -278,7 +272,9 @@ public partial class MainWindow
         var right = Move("Climb right wall", () => _mascot.Climb(true));
         var jump = Move("Jump to nearest wall", () => _mascot.JumpToWall());
         Move("Climb a window", () => { if (!_mascot.ClimbWindow()) ShowBubble("I need a window with room above and below."); });
-        AddWindowPlay(movement);
+        var windows = new MenuItem { Header = "Window tricks" };
+        movement.Items.Add(windows);
+        AddWindowPlay(windows);
         Move("Jump to a ledge", () => ShowBubble(TryLedge()));
         Move("Lie down", _mascot.LieDown);
         Move("Drop to floor", () => _mascot.ReleaseDrag());
@@ -334,13 +330,13 @@ public partial class MainWindow
 
     internal bool MultiscreenEnabled => Primary._settings.Multiscreen;
 
-    private static Rect ScreenArea(WinForms.Screen screen, DpiScale dpi)
+    internal static Rect ScreenArea(WinForms.Screen screen, DpiScale dpi)
     {
         var r = screen.WorkingArea;
         return new Rect(r.X / dpi.DpiScaleX, r.Y / dpi.DpiScaleY, r.Width / dpi.DpiScaleX, r.Height / dpi.DpiScaleY);
     }
 
-    private void SavePositions()
+    internal void SavePositions()
     {
         if (!_isPrimary) return;
         _settings.Places = Pets.Where(p => p._cloneUntil == null).Select(p =>
@@ -349,7 +345,7 @@ public partial class MainWindow
             var anchor = p.IsHiding ? p._hideStart : p._mascot.Anchor;
             var screen = WinForms.Screen.FromPoint(new System.Drawing.Point(
                 (int)((area.X + area.Width / 2) * p._mascot.DpiX), (int)((area.Y + area.Height / 2) * p._mascot.DpiY)));
-            return new PetPlace(p._settings.Character, screen.DeviceName,
+            return new PetPlace(p._settings.Character, MonitorLayout.From(screen).Key,
                 Math.Clamp((anchor.X - area.X) / area.Width, 0, 1),
                 Math.Clamp((anchor.Y - area.Y) / area.Height, 0, 1),
                 p._settings.Accessory, p._settings.Climbing);
@@ -357,7 +353,7 @@ public partial class MainWindow
         _settings.Save();
     }
 
-    private void RestorePlaces()
+    internal void RestorePlaces()
     {
         var places = _settings.Places;
         if (places == null) return;
@@ -374,9 +370,9 @@ public partial class MainWindow
                 pet._settings.Climbing = pet._mascot.AutoClimb = place.Climbing;
             }
             if (!_settings.RememberPositions) continue;
-            var screen = screens.FirstOrDefault(s => s.DeviceName == place.Monitor);
+            var screen = MonitorLayout.Resolve(place.Monitor, screens);
             if (screen == null) continue;
-            Rect area = ScreenArea(screen, VisualTreeHelper.GetDpi(this));
+            Rect area = ScreenArea(screen, VisualTreeHelper.GetDpi(pet));
             pet._mascot.WorkArea = area;
             pet._mascot.Anchor = new Point(area.Left + area.Width * Math.Clamp(place.X, 0, 1),
                 area.Top + area.Height * Math.Clamp(place.Y, 0, 1));

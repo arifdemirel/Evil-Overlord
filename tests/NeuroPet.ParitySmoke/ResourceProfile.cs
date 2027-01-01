@@ -17,7 +17,8 @@ static partial class Program
         try
         {
             new PetSettings { AutoSkits = false, IdleChatter = false, AutoPlay = false, AwayGreetings = false,
-                SocialChatter = false, NewsSeen = NewsWindow.Edition, Character = "Eviling Classic" }.Save();
+                SocialChatter = false, NewsSeen = NewsWindow.Edition,
+                Character = Environment.GetEnvironmentVariable("EVILPET_PROFILE_CHARACTER") ?? "Eviling Classic" }.Save();
             if (!new Companion().Save()) throw new IOException("Unable to set up the test profile.");
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             var pet = new MainWindow();
@@ -27,16 +28,20 @@ static partial class Program
             Exception? failure = null;
             static MenuItem Entry(ItemsControl menu, string name) =>
                 menu.Items.OfType<MenuItem>().Single(i => (string)i.Header == name);
-            void Choose(string parent, string command) => Entry(Entry(pet.ContextMenu, parent), command)
-                .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-            async Task Measure(string label, bool moving = false)
+            void Choose(params string[] path)
+            {
+                ItemsControl current = pet.ContextMenu;
+                foreach (string name in path) current = Entry(current, name);
+                ((MenuItem)current).RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            }
+            async Task Measure(string label, bool moving = false, bool autonomous = false)
             {
                 foreach (var p in app.Windows.OfType<MainWindow>())
                 {
                     var a = p.Actor;
                     a.Anchor = new Point(a.WorkArea.Left + a.WorkArea.Width * .5, a.WorkArea.Bottom);
                     if (moving) a.Dance(20);
-                    else a.WaitForSnack(a.WorkArea.Left);
+                    else if (!autonomous) a.WaitForSnack(a.WorkArea.Left);
                 }
                 await Task.Delay(750);
                 var timer = new DispatcherTimer(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(50) };
@@ -51,7 +56,7 @@ static partial class Program
                 timer.Start();
                 long bytes = GC.GetTotalAllocatedBytes(true);
                 var start = process.TotalProcessorTime;
-                await Task.Delay(6200);
+                await Task.Delay(autonomous ? 30000 : 6200);
                 double seconds = watch.Elapsed.TotalSeconds;
                 timer.Stop();
                 process.Refresh();
@@ -65,13 +70,18 @@ static partial class Program
                 {
                     Console.WriteLine($"Logical processors: {Environment.ProcessorCount}");
                     await Task.Delay(5000);
+                    if (Environment.GetEnvironmentVariable("EVILPET_PROFILE_AUTONOMOUS") == "1")
+                    {
+                        await Measure("autonomous", autonomous: true);
+                        return;
+                    }
                     await Measure("classic-idle");
                     await Measure("classic-dance", true);
-                    Choose("More", "Performance mode");
+                    Choose("Controls", "Performance mode");
                     await Measure("classic-economy", true);
-                    Choose("More", "Performance mode");
-                    Choose("Add pet", "Neuron");
-                    Choose("Add pet", "Tuteling");
+                    Choose("Controls", "Performance mode");
+                    Choose("Pets", "Add pet", "Neuron");
+                    Choose("Pets", "Add pet", "Tuteling");
                     await Task.Delay(4500);
                     if (app.Windows.OfType<MainWindow>().Count() != 3) throw new Exception("Missing test pet");
                     await Measure("three-idle");

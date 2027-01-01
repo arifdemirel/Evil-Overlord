@@ -18,12 +18,24 @@ static partial class Program
                 File.WriteAllText(Path.ChangeExtension(path, ".lrc"), text);
                 return TimedCaptions.Load(path);
             }
+            var enhanced = Load("[00:0:25]First\n[offset: +500 ]\n[00:01:50][00:03.50]<00:01.50>Test <00:02.1>line\n[00:05]End");
+            Check(enhanced.At(.24) == "" && enhanced.At(.25) == "First" && enhanced.At(1) == "Test line" &&
+                enhanced.Cue(3)?.Start == 3, "caption offsets affect subsequent lines and inline word times stay invisible");
+            File.WriteAllText(Path.ChangeExtension(path, ".sing"), "lead=1.75");
+            var shifted = TimedCaptions.Load(path, SingScore.Load(path).CaptionLead);
+            Check(shifted.At(1.99) == "" && shifted.At(2) == "First" && shifted.At(2.75) == "Test line",
+                "the instrumental lead shifts the caption timeline after the LRC offset");
             var lines = Load("[00:00]Example A\n[00:01](Aside)\n[00:02]Example B\n[00:02.75]\n[00:04]Example C\n[00:16]End");
             Check(lines.At(1.25) == "Example A" && lines.Cue(1.25, true)?.Text == "(Aside)" &&
                 lines.At(2.5) == "Example B" && lines.Cue(2.5,true) != null,
                 "backing text overlaps the next lead without replacing it");
-            Check(lines.Cue(2.75) == null && lines.Cue(2.75, true) == null,
-                "an empty timestamp clears both rows");
+            Check(lines.Cue(2.75) == null && lines.Cue(2.75, true)?.Text == "(Aside)" &&
+                lines.Cue(2.751, true) == null, "an empty lead clears immediately and backing lasts through the endpoint");
+            Check(lines.At(14) == "Example C" && lines.At(14.001) == "" &&
+                lines.At(22) == "End" && lines.At(22.001) == "", "gap and final caption endpoints are inclusive");
+            var fractional = Load("[00:00]A\n[00:01.37](B)\n[00:02]C\n[00:02.75]");
+            Check(fractional.Cue(1.4, true)?.RevealSeconds == .965,
+                "caption reveal duration truncates to whole milliseconds");
             Check(lines.Cue(0) is { RevealSeconds: .7 } cue && cue.Progress(.35) == .5 &&
                 cue.Progress(-1) == 0 && cue.Progress(2) == 1, "backing entrance sets the first line's typing duration");
             Check(lines.Cue(4) is { End: 14, RevealSeconds: 4 } && lines.At(15) == "" &&

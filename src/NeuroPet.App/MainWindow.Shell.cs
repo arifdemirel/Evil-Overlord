@@ -15,28 +15,22 @@ public partial class MainWindow
     {
         _flick = null;
         if (!_stroking || _mascot.CharacterName != "Tuteling" || !Primary._settings.ShellSlide ||
-            !_mascot.CurrentOnGround || _mascot.CurrentFramePair() is not { } frame) return;
-        var bounds = PetData.ShellBounds(frame.Name);
+            !_mascot.CurrentOnGround || _lastPair == null) return;
+        var (local, _, _, bounds, _) = HandGeometry(head);
         if (bounds.IsEmpty) return;
-        _shellFrom = new Point(head.X / _scale, head.Y / _scale);
-        if (_mascot.LookRight && frame.RightIsMirror)
-        {
-            double width = PetImage.Width / _scale;
-            _shellFrom.X = width - _shellFrom.X;
-            bounds.X = width - bounds.Right;
-        }
-        _flick = new ShellFlick(_shellFrom, bounds, Environment.TickCount64);
+        _shellFrom = local;
+        _flick = new ShellFlick(_shellFrom, bounds, Environment.TickCount64, _scale);
     }
 
     private bool TryFlick(double dx, double dy, bool released)
     {
         if (_flick == null) return false;
-        double push = _flick.Push(new Point(_shellFrom.X + dx / _scale, _shellFrom.Y + dy / _scale),
+        double push = _flick.Push(new Point(_shellFrom.X + dx, _shellFrom.Y + dy),
             Environment.TickCount64, released);
         if (push == 0) return false;
         bool wasDragging = _dragging;
         _dragging = false;
-        if (!StartShellSlide(push * _scale)) { _dragging = wasDragging; return false; }
+        if (!StartShellSlide(push)) { _dragging = wasDragging; return false; }
         _flick = null;
         EndStroke(false);
         _dragging = false;

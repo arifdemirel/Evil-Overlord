@@ -90,7 +90,7 @@ public partial class MainWindow
     private bool TryOfferSong()
     {
         long now = Environment.TickCount64;
-        if (!SpeechEnabled || !Primary._settings.SongCounts || !Primary._settings.SongOffers || Primary._nextSongOffer > now ||
+        if (!DialogueAllowed || !Primary._settings.SongCounts || !Primary._settings.SongOffers || Primary._nextSongOffer > now ||
             _songPlayer == null || Account == "Tuteling" || !SongCardAllowed || Primary._settings.Muted ||
             Pets.Any(p => p._mascot.IsSinging || p._songCard != null || p._upNext.Count > 0)) return false;
         var files = _songPlayer.Playlist.Where(ForSinger).ToArray();

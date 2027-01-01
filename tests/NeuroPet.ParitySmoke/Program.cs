@@ -457,6 +457,7 @@ static partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--reference-timing", var trace]) { CompareTiming(trace); return; }
         if (args is ["--setup-test", var archive]) { SetupSmoke(archive); return; }
         CheckSpeechLayout();
         CheckDropReceipt();
@@ -480,6 +481,7 @@ static partial class Program
         CheckBedtime();
         CheckSchedules();
         CheckPersonalMemory();
+        CheckVoiceDefaultMigration();
         var memory = new Companion();
         var journal = memory.Journal;
         journal.Steal("Neuron", now);
@@ -1480,6 +1482,7 @@ static partial class Program
             Check(!Directory.Exists(Path.Combine(root,"jre")) && !Directory.EnumerateFiles(root, "*.jar", SearchOption.AllDirectories).Any(), "native package without Java");
         }
         else Check(File.Exists(Path.Combine(root, "jre", "bin", "javaw.exe")) && File.Exists(Path.Combine(root, "Neurolings.jar")), "original runtime packaged");
+        if (args.Contains("--native") && !args.Contains("--ui")) TestMenus();
         if (args.Contains("--ui") || args.Contains("--original"))
         {
             var saved = File.Exists(PetSettings.DefaultPath) ? File.ReadAllBytes(PetSettings.DefaultPath) : null;
@@ -1574,10 +1577,10 @@ static partial class Program
         static void Click(MenuItem item) => item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         var music = Item(singer.ContextMenu, "Sing");
         var previous = app.Windows.OfType<MainWindow>().ToArray();
-        Click(Item(Item(singer.ContextMenu, "Add pet"), "Tuteling"));
+        Click(Item(Item(Item(singer.ContextMenu, "Pets"), "Add pet"), "Tuteling"));
         var turtle = app.Windows.OfType<MainWindow>().Except(previous).Single();
-        Click(Item(Item(turtle.ContextMenu, "Accessories"), "Party hat"));
-        Click(Item(Item(singer.ContextMenu, "Add pet"), "Neuron"));
+        Click(Item(Item(Item(turtle.ContextMenu, "Pets"), "Accessories"), "Party hat"));
+        Click(Item(Item(Item(singer.ContextMenu, "Pets"), "Add pet"), "Neuron"));
         var audience = app.Windows.OfType<MainWindow>().Except(previous).Single(p => p != turtle);
         try
         {
@@ -1616,17 +1619,17 @@ static partial class Program
             for (int wait=0; wait < 48 && !turtle.Tipsy; wait++) await Task.Delay(100);
             Check(turtle.Tipsy && turtle.InHand.Source == null && app.Windows.OfType<CookieWindow>().Any(c => c.Kind == Treat.BananaRum && c.Discarded),
                 "Tuteling finishes drinking and leaves an empty bottle");
-            Click(Item(Item(play, "Snacks"), "Sober up"));
+            Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Sober up"));
             Check(!turtle.Tipsy, "sober up clears the wobble");
-            Click(Item(Item(play, "Snacks"), "Clear snacks"));
-            Click(Item(play, "Carry turtle"));
+            Click(Item(Item(Item(singer.ContextMenu, "Treats"), "Snacks"), "Clear snacks"));
+            Click(Item(Item(play, "Turtle rides"), "Carry turtle"));
             Check(((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Visible &&
                 ((Image)singer.FindName("Rider")).Source == null, "turtle starts jump before landing");
             for (int wait=0; wait < 21 && ((Image)singer.FindName("Rider")).Source == null; wait++) await Task.Delay(100);
             Check(((Image)singer.FindName("Rider")).Source != null && ((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Hidden,
                 "manual turtle ride");
             Check(((Image)singer.FindName("Outfit")).Source != null, "riding turtle wears its own hat");
-            Click(Item(play, "Hop down"));
+            Click(Item(Item(play, "Turtle rides"), "Hop down"));
             await Task.Delay(250);
             Check(((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Visible, "turtle dismount");
             music.RaiseEvent(new RoutedEventArgs(MenuItem.SubmenuOpenedEvent, music));
@@ -1644,7 +1647,17 @@ static partial class Program
                     selected = page.Items.OfType<MenuItem>().FirstOrDefault(item => (string)item.Header == name);
                     if (selected != null) break;
                 }
+            var audienceChat = Item(audience.ContextMenu, "Chat options");
+            var audienceBubble = (FrameworkElement)audience.FindName("Bubble");
+            Click(Item(audienceChat, "Say something"));
+            Check(audience.DialogueAllowed && audienceBubble.IsVisible, "audience can talk before a concert");
             Click(selected ?? throw new Exception("Test track missing from the refreshed menu."));
+            Check(!singer.DialogueAllowed && !audience.DialogueAllowed && !turtle.DialogueAllowed && !audienceBubble.IsVisible,
+                "preparing a concert immediately clears existing dialogue and silences every pet");
+            Click(Item(audienceChat, "Say something"));
+            Click(Item(audienceChat, "Say a custom quote"));
+            Check(!audienceBubble.IsVisible && !audience.TryQueueInterjection("Hello!", true, DateTimeOffset.Now.AddMinutes(1), 0, .5),
+                "concert blocks scripted speech, custom replies and queued interjections");
             for (int wait=0; wait < 105 && ((Image)singer.FindName("Rider")).Source == null; wait++) await Task.Delay(100);
             Check(((Image)singer.FindName("Rider")).Source != null && ((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Hidden,
                 "turtle seated during silent playback");
@@ -1653,7 +1666,8 @@ static partial class Program
             Check(app.Windows.OfType<StageWindow>().Any(s => s.IsVisible), "playback opens the stage");
             for (int wait = 0; wait < 35 && !audience.HasReachedAudienceSeat; wait++) await Task.Delay(100);
             Check(audience.HasReachedAudienceSeat, "audience pet approaches a stage seat and listens during silent playback");
-            Click(Item(music, "Encore"));
+            Check(!audience.DialogueAllowed && !turtle.DialogueAllowed && !singer.DialogueAllowed, "dialogue remains suppressed during active playback");
+            Click(Item(Item(music, "Playback options"), "Encore"));
             Check(singer.EncorePending && singer.Actor.IsSinging, "an encore request waits for the playing track");
             await OpenPetMenu(singer);
             music.IsSubmenuOpen = true;
@@ -1663,13 +1677,16 @@ static partial class Program
             Check(((Image)singer.FindName("Rider")).Source == null && ((Canvas)turtle.FindName("Sprite")).Visibility == Visibility.Visible
                 && !app.Windows.OfType<StageWindow>().Any(), "stop closes stage and restores turtle");
             Check(!singer.PollingSong && !audience.HasAudienceRole && !singer.EncorePending, "stopping playback releases the audience and cancels the encore");
+            Click(Item(audienceChat, "Say something"));
+            Check(audience.DialogueAllowed && audienceBubble.IsVisible && turtle.DialogueAllowed && singer.DialogueAllowed,
+                "normal dialogue automatically returns when the concert stops");
             singer.ShowSongCard(false, name);
             var card = app.Windows.OfType<Window>().Single(w => w.Title == "Encore");
             var choices = ((StackPanel)card.Content).Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
             Check(!card.ShowActivated && choices.Length == 3, "encore prompt offers another, same or dismiss without taking focus");
             choices.Single(b => (string)b.Content == "No thanks").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(!card.IsVisible && !singer.Actor.IsSinging, "declining an encore keeps playback stopped");
-            Click(Item(play, "Throw turtle"));
+            Click(Item(Item(play, "Turtle rides"), "Throw turtle"));
             for (int i = 0; i < 600 && turtle.Sprite.IsVisible && !turtle.Actor.InTurtleFlight; i++) await Task.Delay(40);
             Check(!turtle.Sprite.IsVisible && !turtle.Actor.InTurtleFlight, "the held turtle is part of the thrower's pose");
             for (int t = 0; t < 55 && !turtle.Actor.InTurtleFlight; t++) await Task.Delay(40);
@@ -1679,8 +1696,8 @@ static partial class Program
         finally
         {
             Click(Item(music, "Stop song"));
-            Click(Item(turtle.ContextMenu, "Remove this pet"));
-            Click(Item(audience.ContextMenu, "Remove this pet"));
+            Click(Item(Item(turtle.ContextMenu, "Pets"), "Remove this pet"));
+            Click(Item(Item(audience.ContextMenu, "Pets"), "Remove this pet"));
             await Task.Delay(350);
             File.Delete(wave);
         }
@@ -1723,14 +1740,23 @@ static partial class Program
     {
         var dance = play.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Dance");
         dance.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
-        await Task.Delay(120);
-        await OpenPetMenu(window);
+        // Dance waits for the next allowed beat. Start the menu clock only
+        // once the intro is visibly moving, even on the longest four-beat gap.
         var image = (Image)window.FindName("PetImage");
+        await Task.Delay(120);
+        var firstPose = image.Source;
+        for (int i = 0; i < 60 && image.Source == firstPose; i++) await Task.Delay(50);
+        Check(window.Actor.Activity == "dance" && image.Source != firstPose, "dance reached a moving frame before menu input");
+        await OpenPetMenu(window);
         var frame = image.Source;
         var status = (MenuItem)window.ContextMenu.Items[0];
         Check(status.Header as string == "Eviling" && status.DataContext != null && status.ActualHeight > 60,
             "live pet status in the open menu");
         var origin = window.ContextMenu.PointToScreen(new Point());
+        var popup = ((System.Windows.Interop.HwndSource)PresentationSource.FromVisual(window.ContextMenu)!).Handle;
+        Check(System.Windows.Forms.Screen.FromHandle(popup).DeviceName ==
+            System.Windows.Forms.Screen.FromHandle(new System.Windows.Interop.WindowInteropHelper(window).Handle).DeviceName,
+            "right-click menu opens on the pet's display");
         play.IsSubmenuOpen = true;
         var wink = play.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Wink");
         for (int i = 0; i < 20 && (image.Source == frame || !wink.IsVisible); i++) await Task.Delay(50);
@@ -1819,14 +1845,21 @@ static partial class Program
     static void TestUi(string? original)
     {
         // Isolate the test copy from earlier UI smoke runs.
-        new PetSettings { AutoSkits = false }.Save();
+        bool desktop = Environment.GetCommandLineArgs().Contains("--desktop-only");
+        var profile = desktop ? new PetSettings
+        {
+            Muted = true, IdleChatter = false, LifeEnabled = false, SpeechEnabled = false,
+            AutoSkits = false, AutoWindowThrows = false, DetectBusy = false, Climbing = false,
+            SitOnUi = false, NewYearCountdown = false, WeatherEnabled = false, ReplayEnabled = false
+        } : new PetSettings { AutoSkits = false };
+        profile.Save();
         Exception? uiFailure = null;
         bool finished = false;
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var token = Guid.NewGuid();
         using var startup = new EventWaitHandle(false, EventResetMode.ManualReset, StartupCheck.EventName(token));
         Environment.SetEnvironmentVariable(StartupCheck.Variable, token.ToString("N"));
-        var window = new MainWindow();
+        var window = desktop ? new MainWindow(null, true, profile) : new MainWindow();
         app.MainWindow = window;
         window.Show();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -1841,9 +1874,31 @@ static partial class Program
                 startup.Reset();
                 await Task.Delay(650);
                 Check(startup.WaitOne(0), "a fresh UI input tick confirms the updated pet is still responsive");
-                if (Environment.GetCommandLineArgs().Contains("--menus-only"))
+                if (Environment.GetCommandLineArgs().Contains("--concert-only"))
                 {
-                    var picker = window.ContextMenu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Character");
+                    var pyroStage = new StageWindow(window, Path.Combine(AppContext.BaseDirectory, "assets", "NeuroPet"), true);
+                    var stageArea = SystemParameters.WorkArea;
+                    pyroStage.Present(stageArea, new Point(stageArea.Left + stageArea.Width / 2, stageArea.Bottom), 1, .7, false, default,
+                        pyro: StagePyrotechnics.At(.7, 0, true, true, true));
+                    await Task.Delay(250);
+                    Check(pyroStage.IsVisible && !pyroStage.IsHitTestVisible && !pyroStage.IsActive, "visual pyrotechnics use a non-activating click-through layer");
+                    pyroStage.Close();
+                    await TestStage(window, app);
+                    finished = true;
+                    return;
+                }
+                if (desktop)
+                {
+                    await TestLiveDesktop(window, profile);
+                    if (!Environment.GetCommandLineArgs().Contains("--menu-latency"))
+                    {
+                        finished = true;
+                        return;
+                    }
+                }
+                if (desktop || Environment.GetCommandLineArgs().Contains("--menus-only"))
+                {
+                    var picker = Sub(Sub(window.ContextMenu, "Pets"), "Character");
                     picker.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Eviling Classic")
                         .RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                     await Task.Delay(400);
@@ -1852,7 +1907,7 @@ static partial class Program
                     return;
                 }
                 TestLiveDance(window);
-                var accessories = window.ContextMenu.Items.OfType<MenuItem>().Single(i => i.Header.ToString() == "Accessories");
+                var accessories = Sub(Sub(window.ContextMenu, "Pets"), "Accessories");
                 var beanie = accessories.Items.OfType<MenuItem>().Single(i => i.Header.ToString() == "Beanie");
                 beanie.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 await Task.Delay(200);
@@ -1866,12 +1921,14 @@ static partial class Program
                 await Task.Delay(180);
                 Check(window.Parasol.Source != null && window.Outfit.Source != null, "umbrella behind pet with accessory in front");
                 Choose(umbrella, "Follow weather");
-                var more = Sub(window.ContextMenu, "More");
-                Choose(more, "What's new...");
+                var controls = Sub(window.ContextMenu, "Controls");
+                var toolsMenu = Sub(window.ContextMenu, "Tools");
+                var treats = Sub(window.ContextMenu, "Treats");
+                Choose(toolsMenu, "What's new...");
                 var board = app.Windows.OfType<NewsWindow>().Single();
                 Check(board.IsVisible && !board.ShowActivated && PetSettings.Load().NewsSeen != NewsWindow.Edition,
                     "native release notes open without focus and remain unread until dismissed");
-                Choose(more, "What's new...");
+                Choose(toolsMenu, "What's new...");
                 Check(app.Windows.OfType<NewsWindow>().Single() == board, "single release board across repeated requests");
                 board.Close();
                 Check(PetSettings.Load().NewsSeen == NewsWindow.Edition, "closing release notes records this edition");
@@ -1880,11 +1937,11 @@ static partial class Program
                     "dropping on a pet needs only a name and shows the extension without opening the file");
                 window.ReceiveFiles(["a", "b", "c", "d"]);
                 Check(window.PaperType.Text == "x4" && window.PaperStack.IsVisible, "a second drop replaces the receipt with a count");
-                Choose(more, "Mute");
-                Choose(more, "Performance mode");
+                Choose(controls, "Mute");
+                Choose(controls, "Performance mode");
                 Check(PetSettings.Load() is { Muted:true, PerformanceMode:true, WeatherEnabled:false }, "mute and performance persist without weather access");
-                Choose(more, "Mute");
-                Choose(more, "Performance mode");
+                Choose(controls, "Mute");
+                Choose(controls, "Performance mode");
                 var party = Sub(play, "Celebrations");
                 Choose(party, "Birthday cake");
                 await Task.Delay(150);
@@ -1901,7 +1958,7 @@ static partial class Program
                 window.SetSessionLocked(true);
                 Check(!app.Windows.OfType<CelebrationWindow>().Any(), "session lock stops celebrations");
                 window.SetSessionLocked(false);
-                var snacks = Sub(play, "Snacks");
+                var snacks = Sub(treats, "Snacks");
                 Choose(snacks, "Banana rum");
                 Choose(snacks, "Stick of RAM");
                 Check(app.Windows.OfType<CookieWindow>().Count(c => c.Kind != Treat.Cookie && c.Flying) == 2, "RAM and banana rum launch independently");
@@ -1912,7 +1969,7 @@ static partial class Program
                 Check(window.IsHiding && window.Sprite.Clip != null, "a hiding pet peeks out from a clipped edge");
                 Choose(Sub(play,"Games"),"Come out");
                 Check(!window.IsHiding && window.Sprite.Clip == null && window.Sprite.Opacity == 1, "ending hide-and-seek restores interaction");
-                var moveMenu = Sub(window.ContextMenu, "Movement");
+                var moveMenu = Sub(Sub(window.ContextMenu, "Movement"), "Window tricks");
                 Check(Sub(moveMenu,"Carry and throw a window") != null && Sub(moveMenu,"Run and throw a window") != null &&
                     !PetSettings.Load().AutoWindowThrows, "window play commands are available with automatic movement off");
                 window.Actor.Anchor = new Point(window.Actor.WorkArea.Left + window.Actor.WorkArea.Width / 2, window.Actor.WorkArea.Bottom);
@@ -1925,14 +1982,14 @@ static partial class Program
                 for (int i=0; i<120 && app.Windows.OfType<MainWindow>().Count() == 1; i++) await Task.Delay(100);
                 Check(app.Windows.OfType<MainWindow>().Count() == 2 && PetSettings.Load().AdditionalCharacters.Count == 0,
                     "split spawns an airborne temporary clone after the animation");
-                Choose(play,"Recall clones");
+                Choose(Sub(play, "Solo actions"), "Recall clones");
                 for (int i = 0; i < 150 && app.Windows.OfType<MainWindow>().Count() > 1; i++) await Task.Delay(100);
                 Check(app.Windows.OfType<MainWindow>().Count() == 1, "split clone fades after recall");
                 await TestAnimatedMenu(window, play);
-                Choose(play, "Temporary clone");
+                Choose(Sub(play, "Solo actions"), "Temporary clone");
                 for (int i=0; i<120 && app.Windows.OfType<MainWindow>().Count() == 1; i++) await Task.Delay(100);
                 Check(app.Windows.OfType<MainWindow>().Count() == 2 && PetSettings.Load().AdditionalCharacters.Count == 0, "temporary clone excluded from roster");
-                Choose(window.ContextMenu, "Manage pets...");
+                Choose(Sub(window.ContextMenu, "Pets"), "Manage pets...");
                 var roster = app.Windows.OfType<Window>().Single(w => w.Title == "Manage pets");
                 var rosterPanel = (DockPanel)roster.Content;
                 var rosterList = rosterPanel.Children.OfType<ListBox>().Single();
@@ -1945,15 +2002,15 @@ static partial class Program
                 Check(app.Windows.OfType<MainWindow>().Count() == 1 && rosterList.Items.Count == 1,
                     "roster manager can remove one clone without touching the main pet");
                 roster.Close();
-                Choose(play, "Temporary clone");
-                Choose(play, "Recall clones");
+                Choose(Sub(play, "Solo actions"), "Temporary clone");
+                Choose(Sub(play, "Solo actions"), "Recall clones");
                 for (int i = 0; i < 150 && app.Windows.OfType<MainWindow>().Count() > 1; i++) await Task.Delay(100);
                 Check(app.Windows.OfType<MainWindow>().Count() == 1, "recall clones");
-                Choose(window.ContextMenu, "Optional services...");
+                Choose(Sub(window.ContextMenu, "Chat options"), "Optional services...");
                 var components = app.Windows.OfType<AddonsWindow>().Single();
                 Check(components.IsVisible, "component manager opens offline");
                 components.Close();
-                Choose(window.ContextMenu, "Online chat...");
+                Choose(Sub(window.ContextMenu, "Chat options"), "Online chat...");
                 string profileFile = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".dpapi");
                 try
                 {
@@ -1966,7 +2023,7 @@ static partial class Program
                 var online = app.Windows.OfType<HostedChatWindow>().Single();
                 Check(online.IsVisible, "online chat opens without network");
                 online.Close();
-                var timers = Sub(window.ContextMenu, "Focus and quiet time");
+                var timers = Sub(toolsMenu, "Focus and quiet time");
                 Choose(timers, "Manage reminders...");
                 var reminderWindow = app.Windows.OfType<Window>().Single(w => w.Title == "Reminders and timers");
                 var reminderPane = (DockPanel)reminderWindow.Content;
@@ -2001,7 +2058,7 @@ static partial class Program
                 window.ApplyCookieBankPreference(false);
                 Check(!window.DiaryRecordingEnabled, "shared diary recording can be paused");
                 Check(!window.CookieBankEnabled, "cookie bank can be paused independently");
-                Choose(window.ContextMenu, "Diary and cookie ranking");
+                Choose(toolsMenu, "Diary and cookie ranking");
                 var diary = app.Windows.OfType<Window>().Single(w => w.Title == "Diary");
                 Check(diary.IsVisible, "diary window");
                 var diaryPanel = (StackPanel)((ScrollViewer)diary.Content).Content;
@@ -2023,25 +2080,25 @@ static partial class Program
                 Check(window.DiaryRecordingEnabled && !window.CookieBankEnabled, "shared diary recording resumes without changing other preferences");
                 window.ApplyCookieBankPreference(true);
                 Check(window.CookieBankEnabled, "cookie bank resumes separately");
-                Choose(play, "Cookie pile");
+                Choose(treats, "Cookie pile");
                 var pile = app.Windows.OfType<CookieHeapWindow>().Single();
                 Check(pile.Heap.Count == 40 && !app.Windows.OfType<CookieWindow>().Any(), "one window for 40 cookies");
                 await Task.Delay(350);
                 Check(pile.Pictures().Any() && pile.Heap.Moving, "visible cookie rain during replay");
                 Check(window.PourCookies(67) == 67 && pile.Heap.Count == 107 && window.PourCookies(150) == 93 &&
                     window.PourCookies(3) == 0, "requested pile quantities and desktop-wide cap");
-                Choose(play, "Sweep cookie piles");
+                Choose(treats, "Sweep cookie piles");
                 for (int i = 0; i < 30 && pile.IsVisible; i++) await Task.Delay(50);
                 Check(!pile.IsVisible && pile.Heap.Count == 0, "sweep cancels rain and closes its window");
                 Check(window.PourCookies(3) == 3, "cookie master fixture creates a small pile");
-                Choose(play, "Give a cookie");
+                Choose(treats, "Give a cookie");
                 Check(window.MealBites >= 0, "cookie master fixture begins a meal");
                 int eatenBeforePause = MainWindow.FinishedCookies;
                 window.ApplyCookiesPreference(false);
                 Check(!window.CookiesEnabled && !window.CookieBankEnabled && window.MealBites < 0 &&
                     !app.Windows.OfType<CookieHeapWindow>().Any() && !app.Windows.OfType<CookieWindow>().Any(c => c.Kind == Treat.Cookie),
                     "cookie master clears ordinary snacks, meals and pauses bank");
-                Choose(play, "Give a cookie");
+                Choose(treats, "Give a cookie");
                 Check(window.MealBites < 0 && window.PourCookies(3) == 0 && MainWindow.FinishedCookies == eatenBeforePause,
                     "cookie master blocks new snacks without counting cancelled meal");
                 window.ApplyCookiesPreference(true);
@@ -2066,7 +2123,7 @@ static partial class Program
                 Choose(window.ContextMenu, "Pause animation");
                 Check(!window.HasPendingRps, "pausing a wager cancels its settlement");
                 Choose(window.ContextMenu, "Resume animation");
-                var photos = window.ContextMenu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Photos");
+                var photos = Sub(toolsMenu, "Photos");
                 Choose(photos, "Photo studio...");
                 var studio = app.Windows.OfType<PhotoStudio>().Single();
                 await Task.Delay(150);
@@ -2117,12 +2174,12 @@ static partial class Program
                 File.Delete(savedPath);
                 for (int i = 0; i < 55 && window.Actor.PosingForPhoto; i++) await Task.Delay(50);
                 Check(!window.Actor.PosingForPhoto, "group pose ends without leaving a pet stuck");
-                var toss = play.Items.OfType<MenuItem>().Single(i => i.Header.ToString() == "Toss a cookie");
+                var toss = Sub(treats, "Toss a cookie");
                 toss.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
                 await Task.Delay(100);
                 var cookie = app.Windows.OfType<CookieWindow>().Single();
                 Check(cookie.IsVisible && cookie.ActualWidth > 10, "interactive cookie window");
-                Choose(play, "Toss a cookie");
+                Choose(treats, "Toss a cookie");
                 Check(app.Windows.OfType<CookieWindow>().Count() == 2, "tossing twice keeps two independent loose cookies");
                 foreach (var loose in app.Windows.OfType<CookieWindow>().ToArray()) loose.Close();
                 var spillArea = window.Actor.WorkArea;
@@ -2150,7 +2207,7 @@ static partial class Program
                 input.Children.OfType<TextBox>().Single().Text = "dance together";
                 input.Children.OfType<Button>().Single().RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 Check(panel.Children.OfType<TextBox>().Single().Text.Contains("Everyone, dance!"), "offline chat dispatch");
-                Choose(window.ContextMenu, "Manage memories...");
+                Choose(Sub(window.ContextMenu, "Chat options"), "Manage memories...");
                 var memories = app.Windows.OfType<Window>().Single(w => w.Title == "Manage memories");
                 var memoryPanel = (DockPanel)memories.Content;
                 var factsList = memoryPanel.Children.OfType<ListBox>().Single();
@@ -2305,7 +2362,7 @@ static partial class Program
                 Check(customSettings.LifeOptions.IsEnabled && customSettings.MaxClonesSlider.Value == 3 &&
                     customSettings.CloneSecondsSlider.Value == 60, "primary behavior controls retain clone defaults");
                 customSettings.Close();
-                var addPet = window.ContextMenu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Add pet");
+                var addPet = Sub(Sub(window.ContextMenu, "Pets"), "Add pet");
                 Choose(addPet, "Neuron");
                 var neuro = app.Windows.OfType<MainWindow>().Single(w => w != window);
                 chatItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
@@ -2391,13 +2448,14 @@ static partial class Program
                 var otherPlay = Sub(neuro.ContextMenu, "Play");
                 var photoDir = Path.Combine(AppContext.BaseDirectory, "photos");
                 var beforeClips = Directory.GetFiles(photoDir, "Replay-*.gif").ToHashSet();
-                Choose(more, "Performance mode");
-                Choose(more, "Performance mode"); // clear all earlier frames
+                Choose(controls, "Performance mode");
+                Choose(controls, "Performance mode"); // clear all earlier frames
                 Choose(otherPlay, "Hug");
                 for (int i = 0; i < 600 && window.Sprite.IsVisible; i++) await Task.Delay(40);
                 await Task.Delay(360);
                 Check(!window.Sprite.IsVisible && neuro.Sprite.IsVisible, "secondary pet owns the shared pose");
                 window.TrayMenu!.Items.OfType<System.Windows.Forms.ToolStripMenuItem>()
+                    .Single(item => item.Text == "Tools").DropDownItems.OfType<System.Windows.Forms.ToolStripMenuItem>()
                     .Single(item => item.Text == "Save replay GIF").PerformClick();
                 Choose(otherPlay, "Dance");
                 string? clipPath = null;
@@ -2418,7 +2476,7 @@ static partial class Program
                 Choose(play, "Dance");
                 await Task.Delay(250);
                 Check(((Canvas)neuro.FindName("Sprite")).Visibility == Visibility.Visible, "interrupted hug restores partner");
-                Choose(neuro.ContextMenu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Play"), "Transform");
+                Choose(Sub(otherPlay, "Solo actions"), "Transform");
                 var originalMenu = neuro.ContextMenu;
                 await OpenPetMenu(neuro);
                 for (int attempt = 0; attempt < 30 && !PetSettings.Load().AdditionalCharacters.Contains("Weuron"); attempt++) await Task.Delay(100);
@@ -2427,7 +2485,7 @@ static partial class Program
                 Check(((MenuItem)originalMenu.Items[0]).Header as string == "Weuron", "live status follows the transformation");
                 originalMenu.IsOpen = false;
                 Check(PetSettings.Load().AdditionalCharacters.Contains("Weuron"), "native Neuron to Weuron switch");
-                Choose(neuro.ContextMenu, "Remove this pet");
+                Choose(Sub(neuro.ContextMenu, "Pets"), "Remove this pet");
                 Choose(addPet, "Neuron Classic");
                 var classic = app.Windows.OfType<MainWindow>().Single(w => w != window);
                 var reactionNow = DateTimeOffset.Now.AddSeconds(60);
@@ -2439,20 +2497,20 @@ static partial class Program
                 MainWindow.AdvanceInterjection(reactionNow.AddSeconds(6));
                 Check(!classic.HasQueuedInterjection && ((System.Windows.FrameworkElement)classic.FindName("Bubble")).Visibility == Visibility.Visible,
                     "sister displays the scheduled local reply");
-                Choose(play, "Neuro and Evil banter");
+                Choose(Sub(play, "Play together"), "Neuro and Evil banter");
                 Check(window.HasConversation && classic.HasConversation, "Classic Neuron can banter with Evil");
                 await Task.Delay(1250);
                 Check(window.HasConversation && classic.HasConversation, "variant conversation remains active after first dialogue tick");
                 window.ApplySpeechPreference(false);
                 Check(!window.HasConversation && !classic.HasConversation && !window.HasQueuedInterjection && !classic.HasQueuedInterjection, "master speech stops active conversations for every pet");
                 Check(!window.TryQueueInterjection("Hello!", true, reactionNow.AddMinutes(2), 0, .5), "disabled speech blocks new unsolicited interjections");
-                Choose(play, "Neuro and Evil banter");
+                Choose(Sub(play, "Play together"), "Neuro and Evil banter");
                 Check(!window.HasConversation && !classic.HasConversation, "disabled speech prevents a new conversation");
                 window.ApplySpeechPreference(true);
                 Check(new PetSettings().DialogueBubbles, "restoring master speech does not require changing individual caption settings");
                 window.ApplyLifePreference(false);
                 Check(!window.LifeEnabled && !classic.LifeEnabled, "life master applies across all pets");
-                Choose(play, "Neuro and Evil banter");
+                Choose(Sub(play, "Play together"), "Neuro and Evil banter");
                 Check(window.HasConversation && classic.HasConversation, "life off preserves manually requested dialogue");
                 window.ApplySpeechPreference(false);
                 window.ApplySpeechPreference(true);
@@ -2464,7 +2522,7 @@ static partial class Program
                 window.ApplyRenderingPreference(true);
                 Check(window.RenderIntervalMilliseconds == 16 && classic.RenderIntervalMilliseconds == 16,
                     "restoring smooth renderer updates every pet");
-                Choose(window.ContextMenu, "Manage pets...");
+                Choose(Sub(window.ContextMenu, "Pets"), "Manage pets...");
                 var savedRoster = app.Windows.OfType<Window>().Single(w => w.Title == "Manage pets");
                 var savedPanel = (DockPanel)savedRoster.Content;
                 var savedList = savedPanel.Children.OfType<ListBox>().Single();
@@ -2476,11 +2534,11 @@ static partial class Program
                 savedRoster.Close();
                 if (Environment.GetCommandLineArgs().Contains("--menu-latency"))
                 {
-                    Choose(window.ContextMenu.Items.OfType<MenuItem>().Single(i => (string)i.Header == "Character"), "Eviling Classic");
+                    Choose(Sub(Sub(window.ContextMenu, "Pets"), "Character"), "Eviling Classic");
                     await Task.Delay(400);
                     await TestMenuLatency(window);
                 }
-                Choose(window.ContextMenu, "Chat and commands (double-click)");
+                Choose(window.ContextMenu, "Chat and commands");
                 var workChat = app.Windows.OfType<OfflineChatWindow>().Single();
                 var workForm = ((DockPanel)workChat.Content).Children.OfType<DockPanel>().Single();
                 workForm.Children.OfType<TextBox>().Single().Text = "focus for 1 second";
@@ -2497,8 +2555,14 @@ static partial class Program
                 workChat.Close();
                 finished = true;
             }
-            catch (Exception ex) { uiFailure = ex; }
-            finally { app.Shutdown(); }
+            catch (Exception ex) { uiFailure = ex; Console.WriteLine($"Desktop failure: {ex}"); }
+            finally
+            {
+                window.ContextMenu.IsOpen = false;
+                window.TrayMenu?.Close();
+                await Dispatcher.Yield(DispatcherPriority.Background);
+                app.Shutdown();
+            }
         };
         timer.Start();
         app.Run();

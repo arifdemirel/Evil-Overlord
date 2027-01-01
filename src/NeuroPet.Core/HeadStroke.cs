@@ -9,12 +9,13 @@ public sealed class HeadStroke
     public const int LingerMs = 900;
     private readonly Point _origin;
     private readonly Rect _picture;
+    private readonly double _phase;
     private readonly long _catchAt;
     private long _sample, _farSince;
     private int _away, _far, _still, _steps;
     private double _speed, _lean, _push, _press;
     private double _heartDue = .6;
-    private Point _last;
+    private Point? _last;
     private Rect _shell;
     public bool Down { get; private set; } = true;
     public bool Pulled { get; private set; }
@@ -30,23 +31,28 @@ public sealed class HeadStroke
         return true;
     }
 
-    public HeadStroke(Point origin, Rect picture, Rect shell, long started, bool peeking = false)
+    public HeadStroke(Point origin, Rect picture, Rect shell, long started, bool peeking = false, double? screenX = null)
     {
-        _origin = _last = origin;
+        _origin = origin;
         _picture = picture;
+        _phase = Math.Truncate(screenX ?? origin.X) % 7;
         _shell = shell;
         _sample = started;
         _catchAt = peeking ? started + 180 : long.MaxValue;
     }
 
+    // Java scales the sprite bounds once. Gesture thresholds stay in desktop pixels.
+    public static Rect ScaledBounds(Rect bounds, double scale) => bounds.IsEmpty ? Rect.Empty :
+        new((int)(bounds.X * scale), (int)(bounds.Y * scale), (int)(bounds.Width * scale), (int)(bounds.Height * scale));
+
     public static bool Hit(Rect head, Point point, bool repeat, bool turtle)
     {
         if (head.IsEmpty) return false;
         if (repeat && !turtle) head.Inflate(12, 12);
-        return head.Contains(point);
+        return point.X >= head.Left && point.X < head.Right && point.Y >= head.Top && point.Y < head.Bottom;
     }
 
-    // Positions are in unscaled pixels, increasing to the right even on mirrored sprites.
+    // Positions are in desktop units, increasing to the right even on mirrored sprites.
     // 'pointer' stays relative to the original picture. 'local' follows the current one.
     public void Sample(long now, Point pointer, Point local, Rect current, Rect head, Rect currentShell)
     {
@@ -62,17 +68,23 @@ public sealed class HeadStroke
         Pulled = _away >= (small ? 4 : 9) || (_far >= 2 && now - _farSince >= 60) ||
             now >= _catchAt;
 
-        double motion = (pointer - _last).Length;
+        _steps++;
+        if (head.IsEmpty)
+        {
+            _speed *= .85;
+            Spring(0, 0);
+            return;
+        }
+        double motion = _last == null ? 0 : (pointer - _last.Value).Length;
         _last = pointer;
         _speed += (Math.Min(1, motion / 14) - _speed) * .25;
         _still = motion < 1.5 ? _still + 1 : 0;
-        _steps++;
-        double target = head.IsEmpty ? 0 : Math.Clamp((local.X - head.Left - head.Width / 2) /
+        double target = Math.Clamp((local.X - head.Left - head.Width / 2) /
             Math.Max(20, head.Width * .3), -1, 1);
         double pressure = .6 + 1.4 * _speed;
         if (_still > 12)
         {
-            target = target * .45 + .55 * Math.Sin((_steps + _origin.X % 7) * .21);
+            target = target * .45 + .55 * Math.Sin((_steps + _phase) * .21);
             pressure = .75 + .75 * Math.Sin(_steps * .42);
         }
         Spring(target, pressure);

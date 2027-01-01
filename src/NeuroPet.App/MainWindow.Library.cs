@@ -53,7 +53,7 @@ public partial class MainWindow
                     _mascot.Sing(8);
                     return;
                 }
-                OpenKaraoke(query, result);
+                OpenKaraoke(query, result, group, queue);
                 return;
             }
             if (queue)
@@ -62,18 +62,8 @@ public partial class MainWindow
                     "That recording is no longer available.");
                 return;
             }
-            var singers = SongRequests.Describe(result.Path).Singers;
-            var lead = this;
-            if (group || !SongRequests.By(singers, Account))
-            {
-                lead = Pets.FirstOrDefault(p => p.IsVisible && p._mascot.CanSing && p.ReadyForPerformance &&
-                    SongRequests.By(singers, p.Account)) ?? this;
-            }
-            int index = lead._songPlayer?.PositionOf(result.Path) ?? -1;
-            if (index < 0 || lead._paused || lead._dragging || Memory.Silent(DateTimeOffset.Now))
-            { ShowBubble("I can't start that song right now."); return; }
             _songLookup = null;
-            lead.PlaySongAt(index);
+            if (!StartRequestedSong(result.Path, group)) ShowBubble("I can't start that song right now.");
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) when (KaraokeRequests.Recoverable(ex))
@@ -81,6 +71,20 @@ public partial class MainWindow
             if (Current() && !pending.IsCancellationRequested) ShowBubble("I couldn't load that request. Check the folder or catalog.");
         }
         finally { if (_songLookup == pending) _songLookup = null; }
+    }
+
+    private bool StartRequestedSong(string file, bool group)
+    {
+        var singers = SongRequests.Describe(file).Singers;
+        var lead = this;
+        if (group || !SongRequests.By(singers, Account))
+            lead = Pets.FirstOrDefault(p => p.IsVisible && p._mascot.CanSing && p.ReadyForPerformance &&
+                SongRequests.By(singers, p.Account)) ?? this;
+        int index = lead._songPlayer?.PositionOf(file) ?? -1;
+        if (index < 0 || lead._paused || lead._dragging || _locked || _gameMode || _originalRunning ||
+            Memory.Silent(DateTimeOffset.Now)) return false;
+        lead.PlaySongAt(index);
+        return lead._songPlayer?.ActiveFile == file;
     }
 
     private void OpenLibrary()

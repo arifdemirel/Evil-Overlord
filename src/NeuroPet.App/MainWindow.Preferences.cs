@@ -185,11 +185,11 @@ public partial class MainWindow
         UpdateWeather();
     }
 
-    private void UpdateScreen()
+    internal void UpdateScreen()
     {
         _nextScreenCheck = DateTime.Now.AddSeconds(3);
         _fixedScreen = string.IsNullOrEmpty(_settings.StayOnMonitor) ? null :
-            Screen.AllScreens.FirstOrDefault(s => s.DeviceName == _settings.StayOnMonitor);
+            MonitorLayout.Resolve(_settings.StayOnMonitor, Screen.AllScreens);
         if (_fixedScreen == null) return;
         foreach (var pet in Pets)
         {
@@ -251,6 +251,7 @@ public partial class MainWindow
     private string? PickQuote() => Quotes.Pick(Primary._settings.OwnQuotes, _mascot.CharacterName);
     private void SayIdle(string category, bool allowModel = true)
     {
+        if (!DialogueAllowed) return;
         if (allowModel && TryModelIdle(category)) return;
         if (TryFriendlyChat(category.StartsWith("desktop.", StringComparison.Ordinal) ? category : null)) return;
         if (Random.Shared.NextDouble() < .12 && TryOfferSong()) return;

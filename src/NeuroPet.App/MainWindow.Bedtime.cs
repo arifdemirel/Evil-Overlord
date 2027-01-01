@@ -11,7 +11,7 @@ public partial class MainWindow
     private long _sleepStart;
     private TextBlock[]? _sleepMarks;
 
-    private bool FreeForBed() => SpeechEnabled && AvailableForPair && _settings.IdleChatter &&
+    private bool FreeForBed() => DialogueAllowed && AvailableForPair && _settings.IdleChatter &&
         (_settings.DialogueBubbles || _settings.VoiceEnabled) && !_menuPressed && !ContextMenu.IsOpen &&
         !HasAudienceRole && !HasConversation && !HasQueuedInterjection && !_mascot.IsFollowing &&
         !_mascot.PursuingSnack && !VoiceInProgress() && Bubble.Visibility != Visibility.Visible;

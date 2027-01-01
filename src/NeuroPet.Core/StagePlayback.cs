@@ -9,13 +9,22 @@ public sealed class StagePlayback(long requested)
     private readonly long _requested = requested;
     private long _lastReady = requested;
     private bool _awaitingReply = true;
+    private bool _heardReply;
     public bool Started { get; private set; }
     public bool Running { get; private set; }
 
     public Cue Update(long now, bool anyReady, bool allReady, bool riderSeated, bool speaking)
     {
         long elapsed = now - _requested;
-        if (_awaitingReply && (!speaking || elapsed >= 7000)) _awaitingReply = false;
+        if (_awaitingReply)
+        {
+            // The Java player opens after the reply. A rider's wait and the
+            // missing-cast timeout cannot start while that reply is playing.
+            if (speaking) _heardReply = true;
+            if (speaking && elapsed < 7000) return Cue.Wait;
+            _awaitingReply = false;
+            if (_heardReply) _lastReady = Math.Min(now, _requested + 7000);
+        }
         if (!anyReady)
         {
             long away = now - _lastReady;
@@ -36,8 +45,8 @@ public sealed class StagePlayback(long requested)
             Running = true;
             return Cue.Resume;
         }
-        if (_awaitingReply || elapsed < 400 || (!allReady && elapsed < 9000) ||
-            (!riderSeated && now - _firstReady.Value < 7500)) return Cue.Wait;
+        if (elapsed <= 400 || (!allReady && elapsed <= 9000) ||
+            (!riderSeated && now - _firstReady.Value <= 7500)) return Cue.Wait;
         Running = Started = true;
         return Cue.Start;
     }
@@ -47,6 +56,8 @@ public sealed class StagePlayback(long requested)
     {
         double goal = Math.Clamp(volume, 0, 100) * (dictating ? .12 : speaking ? .30 : 1);
         if (volume <= 0 || level < 0) return goal;
+        // The Java mixer ignores changes of at most .004 on its 0–1 scale.
+        if (Math.Abs(goal - level) <= .4) return level;
         return level + Math.Clamp(goal - level, dictating ? -30 : -8, 4);
     }
 }

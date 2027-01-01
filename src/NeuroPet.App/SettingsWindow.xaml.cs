@@ -10,7 +10,8 @@ public partial class SettingsWindow : Window
     private readonly Action<PetSettings> _onSave;
     private readonly bool _persist;
     private readonly string[] _tracks;
-    private readonly System.Windows.Forms.Screen[] _screens = System.Windows.Forms.Screen.AllScreens;
+    private readonly System.Windows.Forms.Screen[] _screens = System.Windows.Forms.Screen.AllScreens.OrderByDescending(s => s.Primary).ToArray();
+    private readonly int _initialScreen;
     private readonly Dictionary<string, PetPersona> _profiles = new();
     private string? _editingRole;
 
@@ -97,6 +98,7 @@ public partial class SettingsWindow : Window
         MusicDanceBox.IsChecked = settings.MusicDance;
         CatalogBox.IsChecked = settings.Karaoke;
         CatalogChatBox.IsChecked = settings.KaraokeChat;
+        CatalogDownloadBox.IsChecked = settings.KaraokeManualDownload;
         CleanupBox.IsChecked = settings.KaraokeDelete;
         SongCountsBox.IsChecked = settings.SongCounts;
         SongOffersBox.IsChecked = settings.SongOffers;
@@ -104,8 +106,12 @@ public partial class SettingsWindow : Window
         SongSwayBox.IsChecked = settings.SongSway;
         GlowSticksBox.IsChecked = settings.GlowSticks;
         SongRideBox.IsChecked = settings.SongRide;
+        ConcertEffectsBox.IsChecked = settings.ConcertEffects;
+        ConcertEffectsBox.IsEnabled = persist;
         ShowLampsBox.IsChecked = settings.ShowLamps;
         MovingLightsBox.IsChecked = settings.MovingLights;
+        PyroBox.IsChecked = settings.EvilPyrotechnics;
+        PyroBox.IsEnabled = persist;
         AudienceBox.IsChecked = settings.Audience;
         SocialBox.IsChecked = settings.SocialChatter;
         SocialChanceSlider.IsEnabled = persist;
@@ -255,7 +261,8 @@ public partial class SettingsWindow : Window
         ColdAt.Value = settings.WeatherCold;
         ScreenBox.ItemsSource = _screens.Select((s, i) => $"Screen {i+1} · {s.Bounds.Width} × {s.Bounds.Height}" +
             (s.Primary ? " (primary)" : "")).Prepend("Any screen").ToArray();
-        ScreenBox.SelectedIndex = Array.FindIndex(_screens, s => s.DeviceName == settings.StayOnMonitor) + 1;
+        _initialScreen = MonitorLayout.Find(settings.StayOnMonitor, Array.ConvertAll(_screens, MonitorLayout.From)) + 1;
+        ScreenBox.SelectedIndex = _initialScreen;
         MultiscreenBox.IsChecked = settings.Multiscreen;
         MultiscreenBox.IsEnabled = ScreenBox.IsEnabled = persist;
         BedBox.ItemsSource = Enumerable.Range(0, 24).Select(h => $"{h:00}:00").Prepend("Off").ToArray();
@@ -406,8 +413,10 @@ public partial class SettingsWindow : Window
         _settings.SongSway = SongSwayBox.IsChecked == true;
         _settings.GlowSticks = GlowSticksBox.IsChecked == true;
         _settings.SongRide = SongRideBox.IsChecked == true;
+        if (_persist) _settings.ConcertEffects = ConcertEffectsBox.IsChecked == true;
         _settings.ShowLamps = ShowLampsBox.IsChecked == true;
         _settings.MovingLights = MovingLightsBox.IsChecked == true;
+        if (_persist) _settings.EvilPyrotechnics = PyroBox.IsChecked == true;
         _settings.Audience = AudienceBox.IsChecked == true;
         _settings.AutoQuiet = AutoQuietBox.IsChecked == true;
         _settings.QuietCpuPercent = (int)QuietCpuSlider.Value;
@@ -486,6 +495,7 @@ public partial class SettingsWindow : Window
         {
             _settings.Karaoke = CatalogBox.IsChecked == true;
             _settings.KaraokeChat = _settings.Karaoke && CatalogChatBox.IsChecked == true;
+            _settings.KaraokeManualDownload = _settings.Karaoke && CatalogDownloadBox.IsChecked == true;
             _settings.KaraokeDelete = CleanupBox.IsChecked == true;
             _settings.SongCounts = SongCountsBox.IsChecked == true;
             _settings.SongOffers = SongOffersBox.IsChecked == true;
@@ -500,7 +510,9 @@ public partial class SettingsWindow : Window
             _settings.PerformanceMode = PerformanceBox.IsChecked == true;
             _settings.SmoothRendering = SmoothRenderingBox.IsChecked == true;
             _settings.RestWhenLocked = LockBox.IsChecked == true;
-            _settings.StayOnMonitor = ScreenBox.SelectedIndex > 0 ? _screens[ScreenBox.SelectedIndex - 1].DeviceName : "";
+            // Saving unrelated preferences while unplugged must not erase a secondary pin.
+            if (ScreenBox.SelectedIndex != _initialScreen)
+                _settings.StayOnMonitor = ScreenBox.SelectedIndex > 0 ? MonitorLayout.From(_screens[ScreenBox.SelectedIndex - 1]).Key : "";
             _settings.Multiscreen = MultiscreenBox.IsChecked == true;
             _settings.WeatherEnabled = WeatherBox.IsChecked == true;
             _settings.WeatherTown = WeatherTown.Text.Trim();

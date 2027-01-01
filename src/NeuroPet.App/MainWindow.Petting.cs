@@ -22,22 +22,24 @@ public partial class MainWindow
 
     private bool HitHead(Point imagePoint)
     {
-        if (_lastPair is not { } frame || _scale <= 0) return false;
-        // WPF's image-local coordinates already undo the sprite transform.
-        var (head, pose) = PetData.Head(_mascot.CharacterName, frame.Name);
+        if (_lastPair == null || _scale <= 0) return false;
+        var (local, _, head, _, pose) = HandGeometry(imagePoint);
         if (pose != 'K' && !_mascot.CurrentOnGround && _mascot.BorderPhase == null) return false;
-        return HeadStroke.Hit(head, new Point(imagePoint.X / _scale, imagePoint.Y / _scale),
+        return HeadStroke.Hit(head, local,
             Environment.TickCount64 <= _repeatUntil, Account == "Tuteling");
     }
 
     private (Point Local, Rect Image, Rect Head, Rect Shell, char Pose) HandGeometry(Point imagePoint)
     {
         var frame = _lastPair!;
-        var image = new Rect(0, 0, PetImage.Width / _scale, PetImage.Height / _scale);
+        var image = new Rect(0, 0, PetImage.Width, PetImage.Height);
         var (head, pose) = PetData.Head(_mascot.CharacterName, frame.Name);
+        head = HeadStroke.ScaledBounds(head, _scale);
         head.Intersect(image);
         var shell = Account == "Tuteling" ? PetData.ShellBounds(frame.Name) : Rect.Empty;
-        Point local = new(imagePoint.X / _scale, imagePoint.Y / _scale);
+        shell = HeadStroke.ScaledBounds(shell, _scale);
+        shell.Intersect(image);
+        Point local = imagePoint;
         if (frame.RightIsMirror && _mascot.LookRight)
         {
             local.X = image.Width - local.X;
@@ -55,7 +57,8 @@ public partial class MainWindow
             !_lastPair!.Name.Contains("1pat", StringComparison.Ordinal);
         _strokeOrigin = local;
         _nextHandSample = now + 40;
-        _hand = new HeadStroke(local, image, shell, now, peeking);
+        double screenX = PetImage.PointToScreen(point).X / VisualTreeHelper.GetDpi(this).DpiScaleX;
+        _hand = new HeadStroke(local, image, shell, now, peeking, screenX);
         if (_sceneGuest == null && _mount == null && _rider == null && _skit == null && _playingWindow == null)
             _mascot.BeginStroke(_hand, pose);
     }
@@ -80,7 +83,7 @@ public partial class MainWindow
         double dx = (screen.X - _pressScreen.X) / dpi.DpiScaleX;
         double dy = (screen.Y - _pressScreen.Y) / dpi.DpiScaleY;
         var (local, image, head, shell, _) = HandGeometry(PetImage.PointFromScreen(screen));
-        hand.Sample(now, new Point(_strokeOrigin.X + dx / _scale, _strokeOrigin.Y + dy / _scale),
+        hand.Sample(now, new Point(_strokeOrigin.X + dx, _strokeOrigin.Y + dy),
             local, image, head, shell);
         if (hand.EmitHeart(Random.Shared)) Heart();
         if (!hand.Pulled || _mascot.IsChanging) return;

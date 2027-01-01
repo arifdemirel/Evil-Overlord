@@ -1,4 +1,7 @@
 using System.Windows.Media;
+using NeuroPet.Core;
+using Point = System.Windows.Point;
+using Rect = System.Windows.Rect;
 using Color = System.Windows.Media.Color;
 
 namespace NeuroPet.App;
@@ -7,7 +10,17 @@ internal readonly record struct HeartMotion(double Offset, double Drift, double 
 {
     internal static HeartMotion Create(Random random) =>
         new((random.NextDouble() - .5) * 74, (random.NextDouble() - .5) * 16,
-            .8 + .5 * random.NextDouble(), (random.NextDouble() - .5) * 34);
+            .8 + .5 * random.NextDouble(), (random.NextDouble() - .5) * .6 * 180 / Math.PI);
+
+    // Hearts float in a fixed desktop area. Only the point on the head scales with the sprite.
+    internal static Point Origin(Rect head, double width, double height, double scale, bool mirror)
+    {
+        head = HeadStroke.ScaledBounds(head, scale);
+        head.Intersect(new Rect(0, 0, width, height));
+        if (head.IsEmpty) return new Point(width / 2, height / 8);
+        double center = head.Left + head.Width / 2;
+        return new Point((int)(mirror ? width - center : center), Math.Max(head.Top, (int)height / 8));
+    }
 
     internal (double X, double Y, double Size, double Angle, double Opacity) At(long elapsed)
     {

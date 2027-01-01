@@ -141,7 +141,7 @@ public partial class MainWindow
     {
         text = AddressText(text);
         _speechGeneration++;
-        if (!SpeechEnabled) { StopVoice(); return; }
+        if (!DialogueAllowed) { StopVoice(); return; }
         if (_settings.DialogueBubbles) ShowBubble(text, dialogue: true);
         SpeakDialogue(text);
     }
@@ -316,6 +316,7 @@ public partial class MainWindow
     private static void StopActiveSongs()
     {
         CancelSongLookup();
+        foreach (var pet in Pets) pet._karaoke?.CancelPerformanceRequest();
         foreach (var pet in Pets.ToArray())
             if (pet._performance != null || pet._songPlayer?.CurrentTitle != null) pet.StopSong();
     }
@@ -498,10 +499,12 @@ public partial class MainWindow
         _ => $"{count} pets are on their way!"
     };
 
-    private int Summon(bool onlyThis = false, MainWindow[]? selected = null)
+    private int Summon(bool onlyThis = false, MainWindow[]? selected = null) =>
+        SummonAt(WinForms.Cursor.Position, onlyThis, selected);
+
+    internal int SummonAt(System.Drawing.Point cursor, bool onlyThis = false, MainWindow[]? selected = null)
     {
         if (_originalRunning || _gameMode || Resting || Memory.FocusUntil > DateTimeOffset.Now) return 0;
-        var cursor = WinForms.Cursor.Position;
         var screen = _fixedScreen ?? WinForms.Screen.FromPoint(cursor);
         Primary._hideGeneration++; // Cancel a pending hide request before its window scan returns.
         var requested = selected ?? (onlyThis ? new[] { this } : Pets.ToArray());
@@ -573,9 +576,14 @@ public partial class MainWindow
     private void SpeakDialogue(string text)
     {
         var settings = Primary._settings;
-        bool clip = SpeechEnabled && _settings.VoiceEnabled && _settings.VoiceVolume > 0 && _settings.UseRecordings &&
+        if (!DialogueAllowed) { SpeechServices.VoiceDiagnostic("SpeakDialogue blocked: DialogueAllowed=false"); return; }
+        bool clip = DialogueAllowed && _settings.VoiceEnabled && _settings.VoiceVolume > 0 && _settings.UseRecordings &&
             settings.Services.CanPlayClip(_busy, _gameMode, Memory.Silent(DateTimeOffset.Now), settings.Muted, Resting || _locked);
-        if ((!VoiceAllowed && !clip) || string.IsNullOrWhiteSpace(text)) return;
+        if ((!VoiceAllowed && !clip) || string.IsNullOrWhiteSpace(text))
+        {
+            SpeechServices.VoiceDiagnostic($"SpeakDialogue gated busy={_busy} game={_gameMode} silent={Memory.Silent(DateTimeOffset.Now)} resting={Resting} locked={_locked} muted={settings.Muted} voiceAllowed={VoiceAllowed} clip={clip}");
+            return;
+        }
         StopVoice();
         var timing = BubbleText.Text == text ? _captionTiming : null;
         if (PetResources.Speaker(_mascot.CharacterName) == "Tuteling")
@@ -583,8 +591,9 @@ public partial class MainWindow
             if (VoiceAllowed && _settings.TutelSqueak) PlayTutelSound();
             return;
         }
-        if (clip && PetData.Recording(PetResources.Speaker(_mascot.CharacterName), text) is string file &&
-            TryPlayRecording(file, timing, () => SpeakGenerated(text, timing))) return;
+        var recording = clip ? PetData.Recording(PetResources.Speaker(_mascot.CharacterName), text) : null;
+        SpeechServices.VoiceDiagnostic(recording == null ? "SpeakDialogue: no recording, generated" : $"SpeakDialogue: recording {Path.GetFileName(recording)}");
+        if (recording != null && TryPlayRecording(recording, timing, () => SpeakGenerated(text, timing))) return;
         SpeakGenerated(text, timing);
     }
 
@@ -596,17 +605,19 @@ public partial class MainWindow
             player.MediaOpened += (_, _) =>
             {
                 if (_recording != player) return;
+                SpeechServices.VoiceDiagnostic($"recording opened {Path.GetFileName(file)} duration={player.NaturalDuration}");
                 opened?.Invoke();
                 if (player.NaturalDuration.HasTimeSpan)
                     SyncSpeech(timing, player.NaturalDuration.TimeSpan.TotalSeconds);
             };
-            player.MediaFailed += (_, _) =>
+            player.MediaFailed += (_, e) =>
             {
                 if (_recording != player) return;
+                SpeechServices.VoiceDiagnostic($"recording failed {Path.GetFileName(file)}", e.ErrorException);
                 StopVoice();
                 failed();
             };
-            player.MediaEnded += (_, _) => { if (_recording == player) StopVoice(); };
+            player.MediaEnded += (_, _) => { if (_recording == player) { SpeechServices.VoiceDiagnostic($"recording ended {Path.GetFileName(file)}"); StopVoice(); } };
             player.Open(new Uri(file));
             player.Play();
             return true;

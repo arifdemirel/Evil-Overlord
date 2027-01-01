@@ -53,6 +53,17 @@ internal sealed record DanceTiming(int FramesPerBeat, int Intro, int Outro, int 
             if (start + entrance >= beat - 1e-6) return start + entrance;
         return start + cycle + Home[0];
     }
+
+    internal int PoseTick(double now, double start, double body, double end, bool smooth)
+    {
+        int rate = FramesPerBeat;
+        int tick = now < start ? 0 :
+            now < body ? Math.Min(Intro - 1, (int)((now - start) * rate)) :
+            now < end ? Intro + (int)(((long)Math.Floor(now * rate) % Body + Body) % Body) :
+            Intro + Body + Math.Clamp((int)((now - end) * rate), 0, Outro - 1);
+        if (!smooth) tick -= tick % (rate / 2);
+        return tick;
+    }
 }
 
 internal sealed class DanceAction : MAction
@@ -92,12 +103,7 @@ internal sealed class DanceAction : MAction
     {
         double now = _clock.Ahead;
         if (_timing is not { } t) return Frames.At(Math.Max(0, now - _start) * .5);
-        int rate = t.FramesPerBeat;
-        int tick = now < _start ? 0 :
-            now < _body ? (int)((now - _start) * rate) :
-            now < _end ? t.Intro + (int)((long)Math.Floor(now * rate) % t.Body) :
-            t.Intro + t.Body + Math.Clamp((int)((now - _end) * rate), 0, t.Outro - 1);
-        if (mode != FrameMode.Smooth) tick -= tick % (rate / 2);
+        int tick = t.PoseTick(now, _start, _body, _end, mode == FrameMode.Smooth);
         return Frames.At((tick + .01) / 25);
     }
 }

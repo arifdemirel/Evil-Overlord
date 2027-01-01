@@ -4,15 +4,21 @@ Evil Pet is an unofficial English-language C# adaptation of [NeuroPet](https://g
 
 ## Code and notices
 
-**Modified 2027-01-01.** The reminder and hide-and-seek discovery bell follows the generated chime in NeuroPet’s `AudioOut.java`.
+**Modified 2027-01-01.** The reminder and hide-and-seek discovery bell and the banana-rum cork pop follow the generated sounds in NeuroPet's `AudioOut.java` and `Props.java`.
+
+**Modified 2026-12-31.** The English C# adaptation adjusts head targeting, petting, pickup gestures, heart motion and turtle shell movement to follow the Java behavior at different sprite sizes.
+
+**Modified 2026-12-31.** The English Windows menus group commands by activity. A shared concert effects switch preserves playback, captions and individual visual preferences. Audience spacing and small volume changes follow the Java player’s rounding and threshold rules.
+
+**Modified 2026-12-31.** The English C# app uses the pack's gravity and drag for drops and throws, synchronizes singers and stage lights to a shared media clock and honors instrumental caption offsets. Online recording downloads remain off by default and require individual confirmation.
 
 **Modified 2026-12-31.** Four opt-in microphone modes include the existing push-to-talk and three hands-free modes. Hands-free speech audio stays in memory and is sent only to local Whisper. The microphone setting and private drafts are not distributed.
 
 **Modified 2026-12-31.** Chat fields send on Enter and insert a new line with Shift+Enter. The Unsloth token can be saved with explicit consent using Windows current-user encryption. A saved token is local private data, not part of the release. Installed Live Voice starts on demand and restarts after becoming idle.
 
-**Modified 2026-12-31.** The application, test tools and release workflow now target .NET 10 LTS. Windows packages require the x64 .NET 10 Desktop Runtime; the source package includes a .NET 10 SDK selection file.
+**Modified 2026-12-31.** The application, test tools and release workflow now target .NET 10 LTS. Framework-dependent Windows packages require the x64 .NET 10 Desktop Runtime; the source package includes a .NET 10 SDK selection file. A self-contained installer built by `tools/Build-Installer.ps1` bundles the .NET 10 runtime and the curated `assets\NeuroPet` tree, so the target machine needs neither the runtime nor a separate asset ZIP.
 
-**Modified 2026-12-31.** Karaoke uses user-selected local recordings and optional catalog metadata searches. The Windows picker clears the previous selection when switching between local files and catalog results.
+**Modified 2026-12-31.** Karaoke supports local recordings, optional catalog searches and a separate **Allow manual NeuroKaraoke downloads** setting under **Settings → Music**. Both online features start off. Confirm permission for the selected recording before choosing **Download song**, **Download and sing** or **Download and queue** in **Sing → Karaoke requests**. Only that recording is saved, with an 80 MB limit. Timed lyrics are optional per song. Animation timing is estimated locally. Chat commands never download songs. No recordings are bundled.
 
 **Modified 2026-12-31.** The English Windows app can import Java playlist metadata, relink missing tracks to user-selected recordings, play individual queue entries and recognize more English song requests. Recordings, personal playlists and local score files are excluded from this distribution.
 

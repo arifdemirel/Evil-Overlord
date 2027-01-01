@@ -2,8 +2,8 @@ using System.Windows;
 
 namespace NeuroPet.Core;
 
-/// <summary>Short horizontal pushes on Tuteling's shell. Coordinates are unscaled sprite pixels.</summary>
-public sealed class ShellFlick(Point origin, Rect body, long started)
+/// <summary>Short horizontal pushes on Tuteling's shell. Positions use desktop units.</summary>
+public sealed class ShellFlick(Point origin, Rect body, long started, double scale = 1)
 {
     private readonly Queue<(long At, Point Position)> _way = new([(started, origin)]);
     private long _lastTime = started;
@@ -29,10 +29,11 @@ public sealed class ShellFlick(Point origin, Rect body, long started)
         }
         var first = _way.Peek();
         long ms = _lastTime - first.At;
-        if (ms is < 12 or > 260 || now - _lastTime > 130 || Math.Abs(_last.X - _pressX) < 24) return 0;
-        var speed = (_last - first.Position) * (1000d / ms);
+        if (ms is < 12 or > 260 || Math.Abs(_last.X - _pressX) < 24 * scale || scale <= 0) return 0;
+        // Direction changes use raw cursor movement. The speed and reach tests use sprite units.
+        var speed = (_last - first.Position) / ms * 1000 / scale;
         if (Math.Abs(speed.X) < 620 || Math.Abs(speed.X) < (speed.Y < 0 ? 2.6 : 1.8) * Math.Abs(speed.Y)) return 0;
-        if (HeadStroke.Outside(body, _last) < (_turned ? 48 : released ? 0 : 10)) return 0;
-        return speed.X * .55 / 25;
+        if (HeadStroke.Outside(body, _last) / scale < (_turned ? 48 : released ? 0 : 10)) return 0;
+        return speed.X / 25 * .55 * scale;
     }
 }

@@ -17,6 +17,15 @@ static partial class Program
         Check(!HeadStroke.Hit(head, below, false, false) && HeadStroke.Hit(head, below, true, false) &&
             !HeadStroke.Hit(head, below, true, true) && !HeadStroke.Hit(Rect.Empty, below, true, false),
             "repeated strokes expand the head target without taking over Tutel’s shell");
+        var bounds = HeadStroke.ScaledBounds(new Rect(17, 5, 53, 28), 1.5);
+        Check(bounds == new Rect(25, 7, 79, 42) && HeadStroke.Hit(bounds, bounds.TopLeft, false, false) &&
+            !HeadStroke.Hit(bounds, bounds.TopRight, false, false) && !HeadStroke.Hit(bounds, bounds.BottomLeft, false, false),
+            "scaled pat regions truncate once and exclude the lower and right edges");
+        Check(HeadStroke.Hit(bounds, new Point(13, 8), true, false) &&
+            !HeadStroke.Hit(bounds, new Point(12, 8), true, false),
+            "the repeat-pat margin stays twelve desktop pixels at larger sizes");
+        Check(HeartMotion.Origin(new Rect(17, 5, 53, 28), 192, 192, 1.5, true) == new Point(127, 24),
+            "hearts follow the mirrored head and stay below the top eighth of the sprite");
         HeadStroke Start() => new(origin, image, Rect.Empty, 0);
         void Move(HeadStroke h, long ms, double x, double? local = null) =>
             h.Sample(ms, new Point(x, 34), new Point(local ?? x, 34), image, head, Rect.Empty);
@@ -25,6 +34,10 @@ static partial class Program
         for (int i = 1; i <= 6; i++) Move(hand, i * 40, 118);
         Check(hand.Pose(false) / 3 > 4 && hand.Pose(true) / 3 + hand.Pose(false) / 3 == 8 &&
             hand.Pose(true) % 3 == hand.Pose(false) % 3, "the head follows the pointer in both directions without reversing pressure");
+        var missingHead = Start();
+        for (int i = 1; i <= 15; i++)
+            missingHead.Sample(40 * i, origin, origin, image, Rect.Empty, Rect.Empty);
+        Check(missingHead.Pose(false) == 12, "frames without a head region do not invent a nuzzle");
         var poses = new HashSet<int>();
         for (int i = 7; i <= 60; i++) { Move(hand, i * 40, 118); poses.Add(hand.Pose(false)); }
         Check(poses.Count > 3 && poses.All(p => p is >= 0 and < 27) && !hand.Pulled, "a resting hand brings out the gentle nuzzle poses");

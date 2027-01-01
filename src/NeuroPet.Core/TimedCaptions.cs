@@ -7,14 +7,15 @@ namespace NeuroPet.Core;
 /// <summary>Reads a local LRC sidecar next to the selected track.</summary>
 public sealed class TimedCaptions
 {
-    private static readonly Regex Stamp = new(@"\[(\d{1,4}):([0-5]\d(?:\.\d{1,3})?)\]");
+    private static readonly Regex Stamp = new(@"\[([0-9]{1,4}):([0-5]?[0-9](?:[.:][0-9]{1,7})?)\]");
+    private static readonly Regex WordTime = new(@"<[0-9]+:[0-9.]+>", RegexOptions.NonBacktracking);
     private static readonly Regex Behind = new(@"^(?:\([^()]*\)[\s,.!?~…]*)+$", RegexOptions.NonBacktracking);
     public sealed record Line(double Start, double End, double RevealSeconds, string Text)
     {
         public double Progress(double position) => Math.Clamp((position - Start) / RevealSeconds, 0, 1);
     }
     private Line[] _lead = [], _back = [];
-    public static TimedCaptions Load(string track)
+    public static TimedCaptions Load(string track, double lead = 0)
     {
         var captions = new TimedCaptions();
         try
@@ -25,18 +26,28 @@ public sealed class TimedCaptions
             var rows = File.ReadAllLines(file.FullName);
             var entries = new List<(double At, string Text)>();
             foreach (string row in rows)
-                if (row.StartsWith("[offset:", StringComparison.OrdinalIgnoreCase) && row.EndsWith(']'))
-                    int.TryParse(row[8..^1], out offset);
-            foreach (string row in rows)
             {
+                if (row.StartsWith("[offset:", StringComparison.OrdinalIgnoreCase) && row.EndsWith(']'))
+                {
+                    if (int.TryParse(row[8..^1], out var value)) offset = value;
+                    continue;
+                }
                 var stamps = Stamp.Matches(row);
-                if (stamps.Count == 0) continue;
-                string line = row[(stamps[^1].Index + stamps[^1].Length)..].Trim();
+                int end = 0, count = 0;
                 foreach (Match stamp in stamps)
                 {
+                    if (stamp.Index != end) break;
+                    end += stamp.Length;
+                    count++;
+                }
+                if (count == 0) continue;
+                string line = WordTime.Replace(row[end..], "").Trim();
+                for (int i = 0; i < count; i++)
+                {
+                    var stamp = stamps[i];
                     double time = int.Parse(stamp.Groups[1].Value, CultureInfo.InvariantCulture) * 60 +
-                        double.Parse(stamp.Groups[2].Value, CultureInfo.InvariantCulture) - offset / 1000d;
-                    entries.Add((time, line));
+                        double.Parse(stamp.Groups[2].Value.Replace(':', '.'), CultureInfo.InvariantCulture) - offset / 1000d;
+                    entries.Add((Math.Max(0, time) + lead, line));
                 }
             }
             captions.Build(entries);
@@ -44,6 +55,9 @@ public sealed class TimedCaptions
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException) { }
         return captions;
     }
+
+    // Match the player's whole-millisecond typing interval for both rows.
+    private static double Reveal(double duration) => (long)Math.Clamp(duration * 700, 200, 4000) / 1000d;
 
     private void Build(List<(double At, string Text)> entries)
     {
@@ -61,7 +75,7 @@ public sealed class TimedCaptions
             double end = i + 1 < lead.Length ? Math.Min(lead[i + 1].At, start + 10) : start + 6;
             while (j < back.Length && back[j].At <= start + .8) j++;
             double sung = j < back.Length ? Math.Min(end, back[j].At) : end;
-            _lead[i] = new(start, end, Math.Clamp(.7 * (sung - start), .2, 4), text);
+            _lead[i] = new(start, end, Reveal(sung - start), text);
         }
         int next = 0, clear = 0;
         for (int i = 0; i < back.Length; i++)
@@ -74,7 +88,7 @@ public sealed class TimedCaptions
             end = Math.Max(end, start + Math.Clamp(text.Length * .085, 2, 6));
             if (clear < lead.Length) end = Math.Min(end, lead[clear].At);
             if (i + 1 < back.Length) end = Math.Min(end, back[i + 1].At);
-            _back[i] = new(start, end, Math.Clamp(.7 * (end - start), .2, 4), text);
+            _back[i] = new(start, end, Reveal(end - start), text);
         }
     }
 
@@ -90,7 +104,7 @@ public sealed class TimedCaptions
         }
         if (lo == 0) return null;
         var line = lines[lo - 1];
-        return line.Text.Length == 0 || seconds >= line.End ? null : line;
+        return line.Text.Length == 0 || seconds > line.End ? null : line;
     }
 
     public string At(double seconds) => Cue(seconds)?.Text ?? "";

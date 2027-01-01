@@ -94,7 +94,7 @@ public partial class MainWindow
 
     internal bool HasConversation => _conversation?.Neuro == this || _conversation?.Evil == this || _conversation?.Turtle == this;
 
-    private bool CanTalk(bool automatic, bool allowSulk = false) => SpeechEnabled && !_mascot.IsCelebrating && !Leaving && !_mascot.PosingForPhoto && !IsHiding && IsVisible && _sceneHost == null && _sceneGuest == null && _mount == null && !_paused && !_dragging && !_mascot.IsSinging
+    private bool CanTalk(bool automatic, bool allowSulk = false) => DialogueAllowed && !_mascot.IsCelebrating && !Leaving && !_mascot.PosingForPhoto && !IsHiding && IsVisible && _sceneHost == null && _sceneGuest == null && _mount == null && !_paused && !_dragging && !_mascot.IsSinging
         && !_mascot.IsRps && !_mascot.IsAsleep && !_mascot.IsLonely && !_mascot.IsChanging && !_mascot.IsOnErrand &&
         !_mascot.ChasingCursor && _mascot.BorderPhase == null
         && (_settings.DialogueBubbles || _settings.VoiceEnabled) &&
@@ -115,7 +115,7 @@ public partial class MainWindow
     private string StartConversation(bool makeup, bool automatic, bool friendly = false,
         string? desktop = null, bool switchOnly = false)
     {
-        if (!SpeechEnabled || _gameMode || _busy || Memory.Silent(DateTimeOffset.Now)) return "We're keeping quiet.";
+        if (!DialogueAllowed || _gameMode || _busy || Memory.Silent(DateTimeOffset.Now)) return "We're keeping quiet.";
         if (automatic && !LifeEnabled) return "Automatic social chatter is off.";
         if (_conversation != null) return "We're already talking.";
         var participants = Pets.Where(p => p.CanTalk(automatic) && p.ReadyForPerformance && !p.HasPendingRps &&

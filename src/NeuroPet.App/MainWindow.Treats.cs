@@ -164,6 +164,8 @@ public partial class MainWindow
         {
             var cork = LooseTreat(Treat.Cork, 0, MouthPosition());
             cork.LaunchCork(_mascot.LookRight, _scale);
+            if (!Primary._settings.Muted && !_locked && !_gameMode && !_busy && !Memory.Silent(DateTimeOffset.Now))
+                ReferenceCork.Play(Primary._settings.VoiceVolume);
         }
     }
 

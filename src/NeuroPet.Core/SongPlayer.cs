@@ -12,10 +12,12 @@ public sealed class SongPlayer : IDisposable
     internal SongPlayer(object media) => _player = media;
     private SingScore? _score;
     private TimedCaptions? _captions;
-    public bool Loud => _score?.Loud(_lastPosition) == true;
-    public double Beat => _score?.Beat(_lastPosition) ?? 0;
-    public string Caption => _captions?.At(_lastPosition) ?? "";
-    public double CaptionPosition => _lastPosition + .12;
+    private readonly PerformanceClock _clock = new();
+    private double Moment => _clock.Moment(Environment.TickCount64);
+    public bool Loud => _score?.Loud(Moment) == true;
+    public double Beat => _score?.Beat(Moment + .05) ?? 0;
+    public string Caption => _captions?.At(Moment) ?? "";
+    public double CaptionPosition => _clock.Position(Environment.TickCount64) + .12;
     public TimedCaptions.Line? CaptionLine(bool backing) => _captions?.Cue(CaptionPosition, backing);
     public (string First, string? Second) Speakers(TimedCaptions.Line line, string lead, string? partner, bool rider) =>
         _score?.Speakers(line, lead, partner, rider) ?? (lead, null);
@@ -39,8 +41,12 @@ public sealed class SongPlayer : IDisposable
                 _hasStarted = true;
                 double position = (double)_player.controls.currentPosition;
                 double duration = (double)_player.currentMedia.duration;
-                if (position > _lastPosition) _lastPosition = position;
-                if (duration > 0) _knownDuration = duration;
+                if (double.IsFinite(position) && position >= 0)
+                {
+                    _clock.Observe(position, Environment.TickCount64);
+                    _lastPosition = position;
+                }
+                if (double.IsFinite(duration) && duration > 0) _knownDuration = duration;
             }
             EndedNaturally = _hasStarted && (state == 8 || state == 1 && _knownDuration > 0 &&
                 _lastPosition >= _knownDuration - Math.Min(.5, _knownDuration * .2));
@@ -53,9 +59,11 @@ public sealed class SongPlayer : IDisposable
     // Share the position sampled by PlaybackFinished with the singer and
     // duet partner instead of calling the media COM object on each frame.
     public string? SingingFrame(string character, bool duet = false, bool sway = true, bool smooth = true) =>
-        _score?.FrameName(_lastPosition, character, duet, sway, smooth);
-    public int RiderMouth => Playing ? _score?.RiderMouth(_lastPosition) ?? 0 : 0;
-    public bool Sounds(string character, bool duet) => _score?.Sounds(_lastPosition, character, duet) ?? true;
+        _score?.FrameName(Moment, character, duet, sway, smooth);
+    internal string? StageFrame(string character, bool duet, bool sway, bool smooth, ref bool joined) =>
+        _score?.FrameName(Moment, character, duet, sway, smooth, ref joined);
+    public int RiderMouth => Playing ? _score?.RiderMouth(Moment) ?? 0 : 0;
+    public bool Sounds(string character, bool duet) => _score?.Sounds(Moment, character, duet) ?? true;
 
     private int _volume = 100;
     private double _mix = -1;
@@ -209,7 +217,7 @@ public sealed class SongPlayer : IDisposable
         try
         {
             _score = SingScore.Load(path);
-            _captions = TimedCaptions.Load(path);
+            _captions = TimedCaptions.Load(path, _score.CaptionLead);
             _player ??= Activator.CreateInstance(Type.GetTypeFromProgID("WMPlayer.OCX") ??
                 throw new InvalidOperationException("Windows Media Player is unavailable")) ??
                 throw new InvalidOperationException("Windows Media Player could not be created");
@@ -241,6 +249,8 @@ public sealed class SongPlayer : IDisposable
                 _player.controls.play();
                 _requestedAt = Environment.TickCount64;
             }
+            long now = Environment.TickCount64;
+            _clock.Set(_clock.Position(now), now, !paused && _hasStarted);
             _paused = paused;
             return true;
         }
@@ -257,6 +267,7 @@ public sealed class SongPlayer : IDisposable
         _paused = false;
         CurrentTitle = null;
         _score = null;
+        _clock.Set(0, Environment.TickCount64, false);
         _captions = null;
     }
 

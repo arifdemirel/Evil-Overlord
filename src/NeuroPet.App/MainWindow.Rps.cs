@@ -219,7 +219,7 @@ public partial class MainWindow
     private void ShowRoundResult(string summary, string category)
     {
         string line = EventLine(category, "");
-        ShowBubble(SpeechEnabled && _settings.DialogueBubbles && line.Length > 0 ? summary + "\n" + line : summary);
+        ShowBubble(DialogueAllowed && _settings.DialogueBubbles && line.Length > 0 ? summary + "\n" + line : summary);
         if (line.Length > 0 && VoiceAllowed)
         {
             _speechGeneration++;

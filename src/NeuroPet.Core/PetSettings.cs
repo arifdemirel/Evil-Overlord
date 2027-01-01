@@ -27,7 +27,11 @@ public sealed class PetSettings
     public int IdleTalkIntervalSeconds { get; set; } = 25;
     public int BubbleSeconds { get; set; } = 4;
     public int MusicVolume { get; set; } = 100;
-    public bool VoiceEnabled { get; set; } = false;
+    public bool VoiceEnabled { get; set; } = true;
+    // One-time migration marker: installs saved before the VoiceEnabled default
+    // flipped to true keep the old false in settings.json, which the installer
+    // deliberately preserves on upgrade. Flip it once, then respect user choice.
+    public bool VoiceDefaultMigrated { get; set; }
     public int VoiceVolume { get; set; } = 80;
     public bool TutelSqueak { get; set; } = true;
     public string NeoTtsVoiceNeuron { get; set; } = "neuro";
@@ -155,6 +159,7 @@ public sealed class PetSettings
     public bool AutoPlay { get; set; } = true;
     public bool Karaoke { get; set; }
     public bool KaraokeChat { get; set; }
+    public bool KaraokeManualDownload { get; set; }
     public bool KaraokeDelete { get; set; }
     public bool SongCounts { get; set; } = true;
     public bool SongOffers { get; set; } = true;
@@ -162,6 +167,7 @@ public sealed class PetSettings
     public bool SongSway { get; set; } = true;
     public bool ShowLamps { get; set; } = true;
     public bool MovingLights { get; set; } = true;
+    public bool EvilPyrotechnics { get; set; } = true;
     public bool GlowSticks { get; set; } = true;
     public bool SongRide { get; set; } = true;
     public bool Audience { get; set; } = true;
@@ -188,6 +194,7 @@ public sealed class PetSettings
     public bool CookiesEnabled { get; set; } = true;
     public bool MilestoneCards { get; set; } = true;
     public bool AwayGreetings { get; set; } = true;
+    public bool ConcertEffects { get; set; } = true;
     public bool StageLights { get; set; } = true;
     public bool Captions { get; set; } = true;
     public bool Shuffle { get; set; }
@@ -217,6 +224,12 @@ public sealed class PetSettings
                 settings.Playlists ??= new();
                 settings.Ollama = (settings.Ollama ?? new()).Normalize();
                 settings.Playlists.Normalize();
+                if (!settings.VoiceDefaultMigrated)
+                {
+                    settings.VoiceEnabled = true;
+                    settings.VoiceDefaultMigrated = true;
+                    settings.Save(file);
+                }
                 return settings;
             }
         }
@@ -226,6 +239,9 @@ public sealed class PetSettings
 
     public void Save(string? path = null)
     {
+        // Any persisted state counts as migrated, so a deliberate later
+        // disable of voice is never flipped back by the one-time migration.
+        VoiceDefaultMigrated = true;
         try { File.WriteAllText(path ?? DefaultPath, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); } catch { }
     }
 }

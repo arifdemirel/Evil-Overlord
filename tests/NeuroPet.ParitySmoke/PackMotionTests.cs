@@ -112,7 +112,9 @@ static partial class Program
         turtle.Tick(.04);
         Check(turtle.Anchor == new Point(-825,775), "turtle mirrors its release before entering the first arc");
         turtle.Tick(.04);
-        Check((turtle.Anchor - new Point(-848.75,752.24)).Length < .001, "special turtle flight uses one percent vertical resistance");
+        Check(turtle.Anchor == new Point(-848,753), "turtle flight moves by whole pixels and retains fractional velocity");
+        turtle.Tick(.04);
+        Check(turtle.Anchor == new Point(-871,731), "turtle flight carries subpixel motion across ticks with one percent vertical resistance");
         var from = new Point(-900, 230);
         Point Simulate(string name, double dt, int count)
         {
@@ -123,6 +125,11 @@ static partial class Program
             return pet.Anchor;
         }
         var normal = Simulate("Neuron", .04, 5);
+        var dropped = Pet("Neuron", from.X, from.Y);
+        dropped.PutDown(250, -300);
+        for (int i = 0; i < 12; i++) dropped.Tick(1d / 60);
+        Check((dropped.Anchor - normal).Length < .00001 && dropped.LookRight,
+            "a pointer throw uses the same signed displacement and facing as a character pack launch");
         Check((normal - Simulate("Neuron", 1d/60, 12)).Length < .00001, "pack physics is independent of display refresh");
         Check(Simulate("Weuron", .04, 5).Y > normal.Y, "Weuron's stronger vertical resistance comes from her own XML");
         var fast = Pet("Eviling", -1100, 290);
@@ -131,5 +138,10 @@ static partial class Program
         crossed.Tick(.04, fast, fast);
         Check(fast.Anchor.Y == 300 && fast.IsOnGround(fast.Anchor) && !crossed.HasNext(0),
             "a fast diagonal fall cannot skip a narrow ledge between screen updates");
+        fast.DragTo(new Point(-1100, 290));
+        fast.PutDown(2375, 700);
+        fast.Tick(.04);
+        Check(fast.CurrentOnGround && fast.Anchor.Y == 300 && !fast.CanBump,
+            "pointer releases also stop on narrow ledges before the next render");
     }
 }

@@ -8,7 +8,7 @@ public partial class MainWindow
 {
     private KaraokeWindow? _karaoke;
 
-    private void OpenKaraoke(string title, KaraokeRequests.Result? resolved = null)
+    private void OpenKaraoke(string title, KaraokeRequests.Result? resolved = null, bool group = false, bool? queue = null)
     {
         if (_songPlayer == null) return;
         var songs = Path.Combine(Pack, "songs");
@@ -18,17 +18,14 @@ public partial class MainWindow
             {
                 if (!File.Exists(file)) return false;
                 if (queue) return Enqueue(file);
-                int index = _songPlayer.PositionOf(file);
-                if (index < 0 || _locked || _gameMode || _originalRunning) return false;
-                PlaySongAt(index);
-                return _songPlayer.ActiveFile == file;
+                return StartRequestedSong(file, _karaoke?.GroupRequest == true);
             }, Account, editLists: EditSongLists, openQueue: OpenLibrary) { Owner = this };
             _karaoke.Closed += (_, _) => _karaoke = null;
             _karaoke.Show();
         }
         _karaoke.WindowState = WindowState.Normal;
         _karaoke.Activate();
-        _karaoke.Prepare(title, resolved?.Page, resolved?.Connected);
+        _karaoke.Prepare(title, resolved?.Page, resolved?.Connected, group, queue);
         _ = _songPlayer.RefreshPlaylistAsync(songs);
     }
 

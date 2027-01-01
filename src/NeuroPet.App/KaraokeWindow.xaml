@@ -14,7 +14,7 @@
             <Button DockPanel.Dock="Right" x:Name="OpenQueue" Content="Up next…" Click="ShowQueue"/>
             <Button DockPanel.Dock="Right" x:Name="ManageLists" Content="All playlists…" Click="ManagePlaylists"/>
             <Button DockPanel.Dock="Right" x:Name="CancelWork" Content="Cancel" Click="CancelRequest" Visibility="Collapsed"/>
-            <TextBlock FontSize="22" FontWeight="SemiBold" Text="Karaoke requests"/>
+            <TextBlock x:Name="Heading" FontSize="22" FontWeight="SemiBold" Text="Karaoke requests" TextTrimming="CharacterEllipsis"/>
         </DockPanel>
         <TextBlock DockPanel.Dock="Top" Margin="0,7,0,12" TextWrapping="Wrap" x:Name="Notice"/>
         <DockPanel x:Name="ConnectionBar" DockPanel.Dock="Top" Margin="0,0,0,10">
@@ -28,11 +28,17 @@
             <TextBox x:Name="Query" Padding="7,5" MaxLength="160" AutomationProperties.Name="Title or performer"/>
         </DockPanel>
         <WrapPanel DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,14,0,0" x:Name="Actions">
+            <Button x:Name="Download" Content="Download song" Click="DownloadSong" Visibility="Collapsed" IsEnabled="False"
+                    ToolTip="Save this recording to your songs folder only if you have permission to download it."/>
             <Button Content="Choose my file…" Click="Choose"/>
             <Button x:Name="Lists" Content="Playlists…" Click="ShowLists" IsEnabled="False"/>
             <Button x:Name="Queue" Content="Queue" Click="AddQueue" IsEnabled="False"/>
             <Button x:Name="Play" Content="Sing" Click="Sing" IsEnabled="False" FontWeight="SemiBold"/>
         </WrapPanel>
+        <CheckBox x:Name="DownloadRights" DockPanel.Dock="Bottom" Margin="0,6,0,0" Visibility="Collapsed"
+            Content="I have permission to download this recording" Checked="RightsChanged" Unchecked="RightsChanged"/>
+        <CheckBox x:Name="Captions" DockPanel.Dock="Bottom" Margin="0,6,0,0" Visibility="Collapsed"
+            Content="Include timed lyrics (only if you have permission)"/>
         <CheckBox x:Name="Timing" DockPanel.Dock="Bottom" Margin="0,12,0,0" IsChecked="True"
             Content="Include matching .lrc and .sing files when copying"/>
         <TextBlock DockPanel.Dock="Bottom" x:Name="Selected" TextWrapping="Wrap" Margin="0,10,0,0"/>

@@ -22,8 +22,10 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="410">
             <StackPanel>
                 <TextBlock Text="What's new in Evil Pet" FontSize="23" LineHeight="32" FontWeight="SemiBold"/>
+                <TextBlock Text="Menus and concert effects" Style="{StaticResource Section}"/>
+                <TextBlock Text="Find character and accessory choices under Pets, and photos and timers under Tools. Use Sing → Concert effects to turn off the lights, fireworks and glow sticks for every pet. Captions stay on if enabled."/>
                 <TextBlock Text="Updates and assets" Style="{StaticResource Section}"/>
-                <TextBlock Text="Use More → Updates and assets to choose a new English asset ZIP or check for an app update. App updates leave your artwork and saved data in place."/>
+                <TextBlock Text="Use Tools → Updates and assets to choose a new English asset ZIP or check for an app update. App updates leave your artwork and saved data in place."/>
                 <TextBlock Text="Dance together" Style="{StaticResource Section}"/>
                 <TextBlock Text="Turn on desktop dancing in Settings → Music. The pets follow a shared beat using app volume levels. Ask “What are you listening to?” to check the source."/>
                 <TextBlock Text="Push Tuteling sideways" Style="{StaticResource Section}"/>

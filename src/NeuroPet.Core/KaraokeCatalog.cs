@@ -8,6 +8,8 @@ namespace NeuroPet.Core;
 
 public sealed record KaraokeEntry(string Id, string Title, string Singers, string Artists, string Date, int Seconds)
 {
+    public string? RecordingPath { get; init; }
+    public bool HasLyrics { get; init; }
     public string Label => string.IsNullOrEmpty(Singers) ? Title : Singers + " - " + Title;
     public string Details => string.Join("   ·   ", new[] { Artists, Date, Seconds > 0 ? $"{Seconds / 60}:{Seconds % 60:00}" : "" }
         .Where(s => s.Length > 0));
@@ -52,7 +54,12 @@ public static class KaraokeCatalog
             string id = Text(row, "id"), title = Text(row, "title"), date = Text(row, "streamDate");
             if (title.Length == 0 || !Regex.IsMatch(id, "^[A-Za-z0-9-]{8,64}$") || !seen.Add(id)) continue;
             entries.Add(new(id, title, Names(row, "coverArtists"), Names(row, "originalArtists"),
-                date.Length >= 10 ? date[..10] : "", Number(row, "duration")));
+                date.Length >= 10 ? date[..10] : "", Number(row, "duration"))
+            {
+                HasLyrics = row.TryGetProperty("hasLyrics", out var lyrics) && lyrics.ValueKind == JsonValueKind.True,
+                RecordingPath = row.TryGetProperty("absolutePath", out var path) && path.ValueKind == JsonValueKind.String &&
+                    path.GetString() is { Length: > 0 and <= 1024 } value && !value.Contains("://") ? value : null
+            });
         }
         int total = Number(root, "totalCount");
         return new(entries, total, page < 10000 && rows.GetArrayLength() > 0 && (page + 1) * PageSize < total);

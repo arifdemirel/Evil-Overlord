@@ -7,13 +7,33 @@ static partial class Program
 {
     private static void TestStagePlayback(string root)
     {
+        Check(StageSeating.Seat(new Rect(-960, 0, 1920, 800), [-850], [], 0, .8) == -748 &&
+            StageSeating.Seat(new Rect(-960, 0, 1920, 800), [-850], [-748], 0, .8) == -646,
+            "fractional scale uses whole pixels for each audience row");
+        Check(StagePlayback.Mix(.3, 1, true, true) == .3 && StagePlayback.Mix(.3, 0, true, true) == 0,
+            "ignore small volume changes while preserving immediate mute");
+        var clock = new PerformanceClock();
+        clock.Observe(4, 500);
+        Check(clock.Moment(500) == 4 && clock.Moment(515) == 4 && clock.Moment(516) == 4.016,
+            "performers share the same instant for fifteen milliseconds");
+        Check(clock.Position(2000) == 4.5, "stalled media can advance the stage by at most half a second");
+        double beforeSeek = clock.Moment(2019);
+        clock.Observe(1.5, 2020);
+        Check(clock.Moment(2020) == beforeSeek && clock.Moment(2035) == 1.515,
+            "a backward seek applies on the next shared animation sample");
+        clock.Set(1.54, 2060, false);
+        Check(clock.Moment(6000) == 1.54, "stage timing stays frozen through a pause");
+        clock.Set(1.54, 6010, true);
+        clock.Observe(double.NaN, 6011);
+        Check(clock.Moment(6020) == 1.55, "resume continues from the paused position and ignores invalid timestamps");
         var show = new StagePlayback(100);
         Check(show.Update(499, true, true, true, false) == Cue.Wait && !show.Started &&
-              show.Update(500, true, true, true, false) == Cue.Start && show.Running,
-              "local playback waits at least 400 ms for the stage");
-        Check(show.Update(760, false, false, true, false) == Cue.Wait && show.Running,
+              show.Update(500, true, true, true, false) == Cue.Wait &&
+              show.Update(501, true, true, true, false) == Cue.Start && show.Running,
+              "local playback starts on the first poll after 400 ms");
+        Check(show.Update(761, false, false, true, false) == Cue.Wait && show.Running,
             "a short click on a performer does not pause playback");
-        Check(show.Update(761, false, false, true, false) == Cue.Pause && !show.Running &&
+        Check(show.Update(762, false, false, true, false) == Cue.Pause && !show.Running &&
               show.Update(900, false, false, true, false) == Cue.Wait,
               "absence pauses playback once after 260 ms");
         Check(show.Update(920, true, false, false, true) == Cue.Resume && show.Running &&
@@ -23,14 +43,22 @@ static partial class Program
         var duet = new StagePlayback(0);
         Check(duet.Update(600, true, false, true, false) == Cue.Wait &&
             duet.Update(8999, true, false, true, false) == Cue.Wait &&
-            duet.Update(9000, true, false, true, false) == Cue.Start, "duet waits up to nine seconds for the partner");
+            duet.Update(9000, true, false, true, false) == Cue.Wait &&
+            duet.Update(9001, true, false, true, false) == Cue.Start, "duet waits through nine seconds for the partner");
         var pair = new StagePlayback(0);
         Check(pair.Update(700, true, false, true, false) == Cue.Wait &&
             pair.Update(790, true, true, true, false) == Cue.Start, "duet starts as soon as both are ready");
         var riderWait = new StagePlayback(0);
         Check(riderWait.Update(3500, true, true, false, false) == Cue.Wait &&
             riderWait.Update(10999, true, true, false, false) == Cue.Wait &&
-            riderWait.Update(11000, true, true, false, false) == Cue.Start, "rider wait begins when the first performer arrives");
+            riderWait.Update(11000, true, true, false, false) == Cue.Wait &&
+            riderWait.Update(11001, true, true, false, false) == Cue.Start, "rider wait begins when the first performer arrives");
+        var spokenIntro = new StagePlayback(0);
+        Check(spokenIntro.Update(400, true, true, false, true) == Cue.Wait &&
+            spokenIntro.Update(3000, true, true, false, false) == Cue.Wait &&
+            spokenIntro.Update(10500, true, true, false, false) == Cue.Wait &&
+            spokenIntro.Update(10501, true, true, false, false) == Cue.Start,
+            "a spoken introduction does not consume the rider's seating time");
         var reply = new StagePlayback(0);
         Check(reply.Update(1500, true, true, true, true) == Cue.Wait &&
             reply.Update(7000, true, true, true, true) == Cue.Start, "a spoken reply gets up to seven seconds");
@@ -90,6 +118,18 @@ static partial class Program
         try
         {
             File.WriteAllBytes(file, []);
+            File.WriteAllText(cues, "beats=0 .5 1 1.5 2 2.5 3 3.5 4 4.5 5 5.5\nbig=011000\nmouth=2222222222222222");
+            var entrance = SingScore.Load(file);
+            bool joined = false;
+            Check(entrance.FrameName(.25, "Eviling", false, true, true, ref joined) == "sing_a00_2" && !joined,
+                "a late singer waits for the phrase without losing the current mouth pose");
+            Check(entrance.FrameName(.95, "Eviling", false, true, true, ref joined).StartsWith("sing_u") && joined &&
+                !entrance.Loud(1.1) && entrance.Loud(1.5), "sway begins on the rise and stage lights wait for the loud beat");
+            Check(entrance.FrameName(1.75, "Eviling", false, true, true, ref joined) ==
+                entrance.FrameName(1.75, "Eviling"), "a singer already in the phrase stays synchronized");
+            bool still = false;
+            Check(entrance.FrameName(.25, "Eviling", false, false, true, ref still) == "sing_a00_2" && still,
+                "disabling sway keeps vocal cues while bypassing the entrance wait");
             File.WriteAllText(cues, "him=0210x");
             var score = SingScore.Load(file);
             Check(score.RiderMouth(0) == 2 && score.RiderMouth(.04) == 1 && score.RiderMouth(.09) == 0 &&

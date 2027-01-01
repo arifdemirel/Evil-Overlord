@@ -13,6 +13,26 @@ internal static class KaraokeCopies
     private static readonly byte[] Purpose = Encoding.UTF8.GetBytes("EvilPet.Karaoke.Copy.v1");
     private static bool Audio(string path) => Path.GetExtension(path).ToLowerInvariant() is ".mp3" or ".wav" or ".wma" or ".m4a";
     private static bool Link(string path) => (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0;
+
+    internal static string? FindSaved(string songs, string id, CancellationToken token)
+    {
+        if (!KaraokeRequests.ValidId(id)) throw new ArgumentException("Invalid recording ID.");
+        string root = Path.Combine(songs, "Karaoke");
+        if (!Directory.Exists(songs)) return null;
+        if (Link(songs)) throw new IOException();
+        if (!Directory.Exists(root)) return null;
+        if (Link(root)) throw new IOException();
+        foreach (var folder in Directory.EnumerateDirectories(root, $"request-{id}_*"))
+        {
+            token.ThrowIfCancellationRequested();
+            if (Link(folder) || !File.Exists(Path.Combine(folder, Receipt))) continue;
+            foreach (var file in Directory.EnumerateFiles(folder))
+                if (Managed(Path.GetRelativePath(songs, file).Replace('\\', '/')) &&
+                    SongRequests.Describe(file).Id == id && !Link(file)) return file;
+        }
+        return null;
+    }
+
     private static IEnumerable<string> Members(string audio) =>
         new[] { audio, Path.ChangeExtension(audio, ".lrc"), Path.ChangeExtension(audio, ".sing") }.Where(File.Exists);
 

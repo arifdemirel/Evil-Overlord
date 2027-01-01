@@ -56,18 +56,28 @@ public static class StageSeating
         if (singers.Count == 0 || area.IsEmpty) return null;
         scale = Math.Clamp(scale, .5, 3);
         double left = singers.Min(), right = singers.Max();
-        double step = 128 * scale, margin = 70 * Math.Max(1, scale);
-        var occupied = reserved.ToArray();
-        var choices = new List<(double X, double Cost)>();
+        // The Java stage uses a whole-pixel row stride, even at fractional scales.
+        int step = (int)(128 * scale);
+        double margin = 70 * Math.Max(1, scale);
+        var occupied = reserved as double[] ?? reserved.ToArray();
+        double? best = null;
+        double bestCost = double.PositiveInfinity;
         for (int row = 1; row <= 6; row++)
         {
-            foreach (double x in new[] { left - step * row, right + step * row })
+            for (int side = -1; side <= 1; side += 2)
             {
-                if (x < area.Left + margin || x > area.Right - margin || allowed?.Invoke(x) == false ||
-                    occupied.Any(other => Math.Abs(other - x) <= step / 2)) continue;
-                choices.Add((x, Math.Abs(listenerX - x) + 420 * (row - 1)));
+                double x = side < 0 ? left - step * row : right + step * row;
+                if (x < area.Left + margin || x > area.Right - margin || allowed?.Invoke(x) == false) continue;
+                double cost = Math.Abs(listenerX - x) + 420 * (row - 1);
+                if (cost >= bestCost) continue;
+                bool free = true;
+                foreach (double seat in occupied)
+                    if (Math.Abs(seat - x) <= step / 2) { free = false; break; }
+                if (!free) continue;
+                bestCost = cost;
+                best = x;
             }
         }
-        return choices.Count == 0 ? null : choices.MinBy(c => c.Cost).X;
+        return best;
     }
 }

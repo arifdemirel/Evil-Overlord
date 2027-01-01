@@ -157,6 +157,7 @@ public sealed class Mascot : IGround
 
     public string CharacterName { get; private set; } = "Neuron";
     public double Speed { get; set; } = 1.0;
+    public double MotionScale { get; set; } = 1.0;
 
     public FrameMode Frames { get; set; }
     public Mascot(Rect workArea, string characterDir, FrameMode mode = FrameMode.Smooth)
@@ -1179,6 +1180,11 @@ public sealed class Mascot : IGround
         _singAction = null;
     }
     public ImagePair? SingingFramePair(string? name) => name != null && IsSinging && !TakingStage ? _action.Frames?.Named(name) : null;
+    public ImagePair? StageFramePair(SongPlayer player, bool duet, bool sway)
+    {
+        if (!IsSinging || TakingStage || !player.Playing || _action is not StageAction stage) return null;
+        return SingingFramePair(player.StageFrame(CharacterName, duet, sway, Frames == FrameMode.Smooth, ref stage.Joined));
+    }
     public bool IsSinging => _singAction != null && ReferenceEquals(_action, _singAction);
     private static readonly DanceClock DefaultDance = new();
     public bool DancingToDesktop => _action is DanceAction { Automatic: true };

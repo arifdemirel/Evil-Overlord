@@ -412,7 +412,9 @@
                     <StackPanel x:Name="AutoMusic">
                         <CheckBox x:Name="CatalogBox" Content="Allow karaoke catalog search at neurokaraoke.com" Margin="0,0,0,4"/>
                         <CheckBox x:Name="CatalogChatBox" Margin="17,2,0,4" IsEnabled="{Binding ElementName=CatalogBox, Path=IsChecked}" Content="Search online for missing titles in sing and queue commands"/>
-                        <TextBlock TextWrapping="Wrap" Margin="17,0,0,8" FontSize="11" Text="When enabled, the requested title is sent to neurokaraoke.com if no recording matches. Audio and timing come from your files. Connect a folder under Sing → Karaoke requests."/>
+                        <TextBlock TextWrapping="Wrap" Margin="17,0,0,8" FontSize="11" Text="When enabled, the requested title is sent to neurokaraoke.com if no recording matches. Commands never download songs."/>
+                        <CheckBox x:Name="CatalogDownloadBox" Margin="17,2,0,4" IsEnabled="{Binding ElementName=CatalogBox, Path=IsChecked}" Content="Allow manual NeuroKaraoke downloads"/>
+                        <TextBlock TextWrapping="Wrap" Margin="17,0,0,8" FontSize="11" Text="In Karaoke requests, select a catalog result and click Download song. One song at a time. Confirm that you have permission for the selected recording."/>
                         <CheckBox x:Name="CleanupBox" Content="Remove karaoke copies after singing or stopping" Margin="0,0,0,4"/>
                         <TextBlock TextWrapping="Wrap" Margin="17,0,0,10" FontSize="11" Text="Keeps originals, modified copies, queued songs, birthday selections and saved playlist entries."/>
                         <CheckBox x:Name="SongCountsBox" Content="Rank songs I choose and hear at least 60% of" Margin="0,0,0,5"/>
@@ -433,10 +435,15 @@
                     <CheckBox x:Name="AudienceBox" Content="Invite other pets to join the audience" Margin="0,0,0,6" />
                     <CheckBox x:Name="EncoreCardBox" Content="Offer an encore after the last song" Margin="0,0,0,5"/>
                     <CheckBox x:Name="SongSwayBox" Content="Let singers sway to the beat" Margin="0,0,0,5"/>
-                    <CheckBox x:Name="GlowSticksBox" Content="Wave light sticks during louder sections" Margin="0,0,0,5"/>
                     <CheckBox x:Name="SongRideBox" Content="Let Tuteling ride along for Vedal’s parts" Margin="0,0,0,5"/>
-                    <CheckBox x:Name="ShowLampsBox" Content="Show lamp fixtures above the beams" Margin="0,0,0,5"/>
-                    <CheckBox x:Name="MovingLightsBox" Content="Swing stage lights to the beat" Margin="0,0,0,5"/>
+                    <CheckBox x:Name="ConcertEffectsBox" Content="Concert effects for all pets" Margin="0,4,0,5"
+                              ToolTip="Turn off stage lights, glow sticks and fireworks without hiding captions or stopping the song."/>
+                    <StackPanel Margin="18,0,0,0" IsEnabled="{Binding IsChecked, ElementName=ConcertEffectsBox}">
+                        <CheckBox x:Name="GlowSticksBox" Content="Wave light sticks during louder sections" Margin="0,0,0,5"/>
+                        <CheckBox x:Name="ShowLampsBox" Content="Show lamp fixtures above the beams" Margin="0,0,0,5"/>
+                        <CheckBox x:Name="MovingLightsBox" Content="Swing stage lights to the beat" Margin="0,0,0,5"/>
+                        <CheckBox x:Name="PyroBox" Content="Evil stage fireworks, lightning and flame bursts (visual only)" Margin="0,0,0,5" ToolTip="Shared setting; change it from the main pet. Suppressed in performance mode."/>
+                    </StackPanel>
                     <TextBlock Text="Singing position" Margin="0,0,0,4" />
                     <ComboBox x:Name="StagePosition" Margin="0,0,0,10">
                         <ComboBoxItem Content="On the floor" />

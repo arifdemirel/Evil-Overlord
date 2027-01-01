@@ -13,7 +13,7 @@ public partial class MainWindow
     private bool ModelPaused => _locked || _busy || _gameMode || _originalRunning || Resting;
     private bool IdleAvailable => !ModelPaused && !Memory.Silent(DateTimeOffset.Now) && IsLoaded && IsVisible &&
         !_paused && !_dragging && !_mascot.IsSinging && !_mascot.IsAsleep && !ChatterPaused && _settings.IdleChatter &&
-        SpeechEnabled && LifeEnabled && _conversation == null && _celebration == null && !IsHiding &&
+        DialogueAllowed && LifeEnabled && _conversation == null && _celebration == null && !IsHiding &&
         !Pets.Any(p => p.VoiceInProgress() || p._chatRequest != null);
 
     private void ModelAvailabilityChanged(bool notify = true)

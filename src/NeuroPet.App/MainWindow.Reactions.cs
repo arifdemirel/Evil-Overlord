@@ -136,7 +136,7 @@ public partial class MainWindow
         foreach (var pet in Pets)
         {
             var s = pet._settings;
-            bool ready = pet.SpeechEnabled && s.IdleChatter && !pet.ChatterPaused && pet.CanReact && !pet._mascot.IsSinging && !pet._mascot.IsAsleep &&
+            bool ready = pet.DialogueAllowed && s.IdleChatter && !pet.ChatterPaused && pet.CanReact && !pet._mascot.IsSinging && !pet._mascot.IsAsleep &&
                 !pet._mascot.IsRps && pet._cloneUntil == null && (s.DialogueBubbles || s.VoiceEnabled);
             if (pet._hover.Notice(cursor, s.PokeReactions && pet.Sprite.IsMouseOver && !pet._dragging,
                 ready && !talking && now >= _nextStare, now))
@@ -144,7 +144,7 @@ public partial class MainWindow
                 _nextStare = now + 90000;
                 if (Random.Shared.NextDouble() < .7) { pet.SayCategory("stared"); talking = true; }
             }
-            if (!pet.SpeechEnabled || !s.WindowComments || !pet.IsVisible || _locked || _gameMode || _busy || _originalRunning)
+            if (!pet.DialogueAllowed || !s.WindowComments || !pet.IsVisible || _locked || _gameMode || _busy || _originalRunning)
             { pet._recentTopic.Clear(); continue; }
             string? key = WindowScanner.ForegroundTopic(Dialogue, s.ExcludedTitles, out bool own);
             pet._recentTopic.Observe(key, own, now);

@@ -65,7 +65,7 @@ public partial class MainWindow : Window
     private DateTime _lastDragTime;
 
     public MainWindow() : this(null, true) { }
-    internal MainWindow(string? character, bool isPrimary, PetSettings? startup = null)
+    internal MainWindow(string? character, bool isPrimary, PetSettings? startup = null, bool attachDesktop = true)
     {
         InitializeComponent();
         _isPrimary = isPrimary;
@@ -116,7 +116,7 @@ public partial class MainWindow : Window
         _songPoll.Tick += (_, _) => PollSong();
         Closed += (_, _) => { _songPoll.Stop(); _songPlayer?.Dispose(); };
         CreateContextMenu();
-        if (_isPrimary) { CreateTrayIcon(); StartClock(); StartupCheck.Attach(this); }
+        if (_isPrimary && attachDesktop) { CreateTrayIcon(); StartClock(); StartupCheck.Attach(this); }
         AllowDrop = true;
         DragOver += (_, e) =>
         {
@@ -202,42 +202,57 @@ public partial class MainWindow : Window
             return item;
         }
 
-        Add("Chat and commands (double-click)", OpenChat).FontWeight = FontWeights.SemiBold;
+        var chat = Add("Chat and commands", OpenChat);
+        chat.FontWeight = FontWeights.SemiBold;
+        chat.InputGestureText = "Double-click";
+        var conversation = Add("Chat options");
+        Add("Manage memories...", () => Primary.OpenMemories(), conversation);
+        Add("Say something", Say, conversation);
+        Add("Say a custom quote", () => Respond(PickQuote() ?? "Add a quote in Settings → Chat."), conversation);
+        conversation.Items.Add(new Separator());
         Add("Optional services...", () =>
         {
             try { new AddonsWindow { Owner = this }.Show(); }
             catch (Exception e) { ShowBubble(e.Message); }
-        }, parent: null);
+        }, conversation);
         Add("Online chat...", () => new HostedChatWindow(_mascot.CharacterName,
             Primary._settings.Persona(Account).Personality is { Length: > 0 } voice ? voice : _settings.Personality, Respond, ModelCommand)
-            { Owner = this }.Show());
-        var models = Add("Local model chat");
+            { Owner = this }.Show(), conversation);
         Add("Ollama...", () => new LocalChatWindow(_mascot.CharacterName, Respond, Primary._settings.LocalModelName,
             name => SaveModelName(name, false), Primary._settings.Ollama.OnDevice() ? LocalPersona() : _ => RemotePersona(), ModelCommand, Primary._settings.VisionModelName, name =>
             {
                 Primary._settings.VisionModelName = _settings.VisionModelName = name;
                 Primary._settings.Save();
-            }, Primary._settings.Ollama) { Owner = this }.Show(), models);
+            }, Primary._settings.Ollama) { Owner = this }.Show(), conversation);
         Add("Unsloth Studio...", () => new UnslothChatWindow(_mascot.CharacterName, Respond, _settings.UnslothModelName,
-            name => SaveModelName(name, true), LocalPersona(), ModelCommand) { Owner = this }.Show(), models);
-        Add("Summon everyone", () => Summon());
+            name => SaveModelName(name, true), LocalPersona(), ModelCommand) { Owner = this }.Show(), conversation);
         ContextMenu.Items.Add(new Separator());
         var play = Add("Play");
-        Add("Transform", () => Respond(StartChange(false)), play);
-        var split = Add("Temporary clone", () => Respond(ClonePet()), play);
-        play.SubmenuOpened += (_, e) =>
+        Add("Pat", DoPat, play);
+        Add("Hug", () => Respond(RunCommand("hug")!), play);
+        Add("Dance", () => _mascot.Dance(), play);
+        Add("Wink", () => _mascot.Wink(), play);
+        play.Items.Add(new Separator());
+        var together = Add("Play together", parent: play);
+        var turtle = Add("Turtle rides", parent: play);
+        var tricks = Add("Solo actions", parent: play);
+        Add("Transform", () => Respond(StartChange(false)), tricks);
+        var split = Add("Temporary clone", () => Respond(ClonePet()), tricks);
+        tricks.SubmenuOpened += (_, e) =>
         {
-            if (e.OriginalSource != play) return;
+            if (e.OriginalSource != tricks) return;
             split.Header = !Primary._settings.TemporaryClones && Primary._settings.KeepSplits ? "Split into a saved pet" : "Temporary clone";
             string? reason = DefaultSplit == null ? "This character has no split move." : CloneVisit.BlockReason(SplitMode);
             split.IsEnabled = reason == null;
             split.ToolTip = reason;
             ToolTipService.SetShowOnDisabled(split, true);
         };
-        Add("Recall clones", () => Respond(RecallClones()), play);
-        Add("Carry turtle", () => Respond(TurtleAction(false)), play);
-        Add("Hop down", StopRide, play);
-        Add("Throw turtle", () => Respond(TurtleAction(true)), play);
+        Add("Recall clones", () => Respond(RecallClones()), tricks);
+        Add("Carry turtle", () => Respond(TurtleAction(false)), turtle);
+        Add("Hop down", StopRide, turtle);
+        Add("Throw turtle", () => Respond(TurtleAction(true)), turtle);
+        Add("Yawn", () => _mascot.Yawn(), tricks);
+        Add("Doze", () => { _mascot.Doze(); ShowBubble("Zzz..."); }, tricks);
         var poses = Add("Character moves", parent: play);
         poses.SubmenuOpened += (_, args) =>
         {
@@ -261,34 +276,29 @@ public partial class MainWindow : Window
                 Move("Legs up", "SitWithLegsUp"); Move("Legs down", "SitWithLegsDown");
                 Move("Look up", "SitAndLookUp"); Move("Trip", "Tripping");
             }
-            AddSkits(poses);
+            var skits = Add("Skits", parent: poses);
+            AddSkits(skits);
+            if (!skits.HasItems) poses.Items.Remove(skits);
             Move("Wriggle", "Resisting");
             if (poses.Items.Count == 0) poses.Items.Add(new MenuItem { Header = "No additional moves for this sprite pack", IsEnabled = false });
         };
         poses.Items.Add(new MenuItem { Header = "Moves" });
         play.SubmenuOpened += (_, _) => poses.IsEnabled = _mascot.CharacterName.Replace(" Classic", "", StringComparison.Ordinal) is "Neuron" or "Eviling" or "Weuron" or "Tuteling";
-        Add("Dance", () => _mascot.Dance(), play);
-        Add("Dance together", () => RunCommand("dance together"), play);
-        Add("Lonely dance", () => Respond(RunCommand("lonely dance")!), play);
-        Add("Neuro and Evil banter", () => Respond(RunCommand("banter")!), play);
-        Add("Squabble and make up", () => Respond(RunCommand("squabble")!), play);
-        Add("Make up", () => Respond(RunCommand("make up")!), play);
-        Add("Pat", DoPat, play);
-        Add("Hug", () => Respond(RunCommand("hug")!), play);
-        Add("Give a cookie", () => Respond(RunCommand("cookie")!), play);
-        Add("Share a cookie", () => Respond(ShareCookie()), play);
-        Add("Steal Neuro's cookie", () => Respond(RobCookie()), play);
-        Add("Steal a cookie", () => Respond(RunCommand("steal cookie")!), play);
-        Add("Pay debt", () => Respond(Settle(true)), play);
-        Add("Cookie pile", OfferPile, play);
-        Add("Sweep cookie piles", SweepPiles, play);
-        Add("Toss a cookie", OfferCookie, play);
-        Add("Eat", () => Respond(GiveCookie()), play);
-        Add("Wink", () => _mascot.Wink(), play);
-        Add("Yawn", () => _mascot.Yawn(), play);
-        Add("Doze", () => { _mascot.Doze(); ShowBubble("Zzz..."); }, play);
-        Add("Say something", Say, play);
-        Add("Say a custom quote", () => Respond(PickQuote() ?? "Add a quote in Settings → Chat."), play);
+        Add("Dance together", () => RunCommand("dance together"), together);
+        Add("Lonely dance", () => Respond(RunCommand("lonely dance")!), together);
+        Add("Neuro and Evil banter", () => Respond(RunCommand("banter")!), together);
+        Add("Squabble and make up", () => Respond(RunCommand("squabble")!), together);
+        Add("Make up", () => Respond(RunCommand("make up")!), together);
+        var treats = Add("Treats");
+        Add("Give a cookie", () => Respond(RunCommand("cookie")!), treats);
+        Add("Share a cookie", () => Respond(ShareCookie()), treats);
+        Add("Steal Neuro's cookie", () => Respond(RobCookie()), treats);
+        Add("Steal a cookie", () => Respond(RunCommand("steal cookie")!), treats);
+        Add("Pay debt", () => Respond(Settle(true)), treats);
+        Add("Cookie pile", OfferPile, treats);
+        Add("Sweep cookie piles", SweepPiles, treats);
+        Add("Toss a cookie", OfferCookie, treats);
+        Add("Eat", () => Respond(GiveCookie()), treats);
         var games = Add("Games", parent: play);
         Add("Hide and seek", () => StartHiding(false), games);
         Add("Everyone hide", () => StartHiding(true), games);
@@ -298,7 +308,7 @@ public partial class MainWindow : Window
         Add("Fireworks", () => StartCelebration(false, DateTime.Now), celebrations);
         Add("Birthday cake", () => StartCelebration(true), celebrations);
         Add("Stop celebration", EndCelebration, celebrations);
-        var snacks = Add("Snacks", parent: play);
+        var snacks = Add("Snacks", parent: treats);
         Add("Banana rum", () => OfferTreat(true), snacks);
         Add("Stick of RAM", () => OfferTreat(false), snacks);
         Add("Sober up", SoberUp, snacks);
@@ -321,11 +331,12 @@ public partial class MainWindow : Window
         Add("Most played song", () => Respond(PlayFavourite()), music);
         Add("Random song", DoSing, music);
         var songs = Add("Choose song", parent: music);
-        var queue = Add("Queue song", parent: music);
-        var upcoming = Add("Upcoming songs", parent: music);
-        Add("Play queue", () => { if (!PlayQueuedSong()) ShowBubble("Queue a song first."); }, music);
-        Add("Save queue as playlist...", () => PlaylistFile(true), music);
-        Add("Load playlist into queue...", () => PlaylistFile(false), music);
+        var playlist = Add("Queue and playlists", parent: music);
+        var queue = Add("Queue song", parent: playlist);
+        var upcoming = Add("Upcoming songs", parent: playlist);
+        Add("Play queue", () => { if (!PlayQueuedSong()) ShowBubble("Queue a song first."); }, playlist);
+        Add("Save queue as playlist...", () => PlaylistFile(true), playlist);
+        Add("Load playlist into queue...", () => PlaylistFile(false), playlist);
         IReadOnlyList<string>? displayed = null;
         void FillMusicMenu()
         {
@@ -352,37 +363,49 @@ public partial class MainWindow : Window
         music.Items.Add(new Separator());
         Add("Previous song", PlayPreviousSong, music);
         Add("Next song", PlayNextSong, music);
-        Add("Encore", () => Respond(RequestEncore(false)), music);
-        Add("Sing it again", () => Respond(RequestEncore(true)), music);
-        _shuffleMenu = Add(ShuffleLabel, () => ToggleShuffle(), music);
-        _repeatMenu = Add(RepeatLabel, CycleRepeat, music);
+        var playback = Add("Playback options", parent: music);
+        Add("Encore", () => Respond(RequestEncore(false)), playback);
+        Add("Sing it again", () => Respond(RequestEncore(true)), playback);
+        _shuffleMenu = Add(ShuffleLabel, () => ToggleShuffle(), playback);
+        _repeatMenu = Add(RepeatLabel, CycleRepeat, playback);
+        var effects = Add("Concert effects", ToggleConcertEffects, music);
+        effects.ToolTip = "Stage lights, glow sticks and fireworks for all pets. Captions stay independent.";
         var lights = Add("Stage lights", () =>
         {
             _settings.StageLights = !_settings.StageLights;
             _stageFailed = false;
             if (_isPrimary) _settings.Save();
-        }, music);
+        }, playback);
         var captions = Add("Show local LRC captions", () =>
         {
             _settings.Captions = !_settings.Captions;
             if (_isPrimary) _settings.Save();
-        }, music);
+        }, playback);
         music.SubmenuOpened += (_, _) =>
         {
+            effects.IsChecked = Primary._settings.ConcertEffects;
+            lights.IsEnabled = effects.IsChecked;
             lights.IsChecked = _settings.StageLights;
             captions.IsChecked = _settings.Captions;
         };
         Add("Stop song", StopSong, music);
 
-        AddDesktopMenus();
-        var photo = Add("Photos");
+        var movement = Add("Movement");
+        var pets = Add("Pets");
+        var characters = Add("Character", parent: pets);
+        var addPet = Add("Add pet", parent: pets);
+        AddDesktopMenus(movement, Add("Accessories", parent: pets));
+        Add("Summon everyone", () => Summon(), pets);
+        Add("Manage pets...", OpenRoster, pets);
+        if (!_isPrimary) Add("Remove this pet", RemovePet, pets);
+        var tools = Add("Tools");
+        var photo = Add("Photos", parent: tools);
         Add("Photo studio...", OpenStudio, photo);
         Add("Save replay GIF", () => Primary.ExportReplay(), photo);
         Add("Save group photo", () => ShowBubble(TakePhoto()), photo);
         Add("Open photos folder", OpenPhotos, photo);
-        Add("Diary and cookie ranking", OpenJournal);
-        Add("Manage memories...", () => Primary.OpenMemories());
-        var timers = Add("Focus and quiet time");
+        Add("Diary and cookie ranking", OpenJournal, tools);
+        var timers = Add("Focus and quiet time", parent: tools);
         Add("Stop speaking", HushDialogue, timers);
         Add("Status and timers", () => ShowBubble(RunCommand("status")!), timers);
         Add("Manage reminders...", () => Primary.OpenReminderList(), timers);
@@ -393,20 +416,15 @@ public partial class MainWindow : Window
         var quiet = Add("", () => Respond(RunCommand(Memory.QuietUntil > DateTimeOffset.Now ? "unmute" : "quiet")!), timers);
         var focus = Add("", () => Respond(RunCommand(Memory.BreakUntil > DateTimeOffset.Now ? "cancel break" : Memory.FocusUntil > DateTimeOffset.Now ? "cancel focus" : "focus")!), timers);
         ContextMenu.Items.Add(new Separator());
-        var characters = Add("Character");
-        var addPet = Add("Add pet");
         foreach (string name in AvailableCharacters())
         {
             var item = Add(name, () => SwitchCharacter(name), characters);
             characters.SubmenuOpened += (_, _) => item.IsChecked = name == _mascot.CharacterName;
             Add(name, () => SpawnPet(name), addPet);
         }
-        Add("Manage pets...", OpenRoster);
-        if (!_isPrimary) Add("Remove this pet", RemovePet);
-        _pauseMenu = Add(_paused ? "Resume animation" : "Pause animation", TogglePause);
-        var game = Add("Game mode", ToggleGameMode);
-        var more = Add("More");
-        var activity = Add("Activity level", parent: more);
+        var controls = Add("Controls");
+        var game = Add("Game mode", ToggleGameMode, controls);
+        var activity = Add("Activity level", parent: controls);
         foreach (var level in Enum.GetValues<ActivityLevel>())
         {
             var option = Add(level.ToString(), () =>
@@ -416,12 +434,12 @@ public partial class MainWindow : Window
             }, activity);
             activity.SubmenuOpened += (_, _) => option.IsChecked = Primary._settings.ActivityLevel == level;
         }
-        var mute = Add("Mute", () => ShowBubble(ToggleShared(true)), more);
-        var performance = Add("Performance mode", () => ShowBubble(ToggleShared(false)), more);
-        Add("What's new...", () => Primary.ShowNews(Primary), more);
-        Add("Updates and assets...", () => Primary.OpenDistribution(), more);
-        Add("Weather status", () => ShowBubble(Primary._weatherNote), more);
-        more.SubmenuOpened += (_, _) =>
+        var mute = Add("Mute", () => ShowBubble(ToggleShared(true)), controls);
+        var performance = Add("Performance mode", () => ShowBubble(ToggleShared(false)), controls);
+        Add("What's new...", () => Primary.ShowNews(Primary), tools);
+        Add("Updates and assets...", () => Primary.OpenDistribution(), tools);
+        Add("Weather status", () => ShowBubble(Primary._weatherNote), tools);
+        controls.SubmenuOpened += (_, _) =>
         {
             mute.IsChecked = Primary._settings.Muted;
             performance.IsChecked = Primary._settings.PerformanceMode;
@@ -435,10 +453,11 @@ public partial class MainWindow : Window
             focus.Header = Memory.BreakUntil > DateTimeOffset.Now ? "End break" : Memory.FocusUntil > DateTimeOffset.Now ? "Cancel focus" : "Focus for 25 minutes";
             game.Header = _gameMode ? "End game mode" : "Game mode";
         };
+        _pauseMenu = Add(_paused ? "Resume animation" : "Pause animation", TogglePause);
         Add("Settings...", OpenSettings);
-        if (OriginalAvailable) Add("Switch to original NeuroPet...", () => Primary.OpenOriginal());
+        if (OriginalAvailable) Add("Switch to original NeuroPet...", () => Primary.OpenOriginal(), tools);
         ContextMenu.Items.Add(new Separator());
-        if (_isPrimary) Add("Hide", Hide);
+        if (_isPrimary) Add("Hide pet", Hide);
         Add("Exit", ExitPets);
     }
 
@@ -573,7 +592,7 @@ public partial class MainWindow : Window
     private void Say() => SayCategory("idle");
     private void SayCategory(string mood, bool inviteInterjection = false)
     {
-        if (!SpeechEnabled || !_settings.DialogueBubbles && !_settings.VoiceEnabled) return;
+        if (!DialogueAllowed || !_settings.DialogueBubbles && !_settings.VoiceEnabled) return;
         string speaker = PetResources.Speaker(_mascot.CharacterName);
         var line = Dialogue.Next($"{speaker}.{mood}")
             ?? (mood.StartsWith("drop.") ? Dialogue.Next($"{speaker}.drop.other") : null)
@@ -588,8 +607,25 @@ public partial class MainWindow : Window
     private object? _voice;
     internal bool LifeEnabled => (System.Windows.Application.Current?.MainWindow as MainWindow)?._settings.LifeEnabled ?? _settings.LifeEnabled;
     private bool SpeechEnabled => (System.Windows.Application.Current?.MainWindow as MainWindow)?._settings.SpeechEnabled ?? _settings.SpeechEnabled;
-    private bool VoiceAllowed => SpeechEnabled && _settings.VoiceEnabled && _settings.VoiceVolume > 0 && !Primary._settings.Muted && !Resting && !_gameMode && !_busy && !Memory.Silent(DateTimeOffset.Now);
-    private void SpeakWindows(string text) { if (!VoiceAllowed || string.IsNullOrWhiteSpace(text)) return; try { var type = Type.GetTypeFromProgID("SAPI.SpVoice"); if (type == null) return; _voice ??= Activator.CreateInstance(type); if (_voice != null) { ((dynamic)_voice).Volume = Math.Clamp(_settings.VoiceVolume, 0, 100); ((dynamic)_voice).Speak(text, 19); } } catch { } }
+    // A prepared, playing, or temporarily interrupted performance owns the sound stage.
+    private static bool ConcertInProgress =>
+        (System.Windows.Application.Current?.MainWindow is MainWindow primary && primary._performance != null) ||
+        AdditionalPets.Any(p => p._performance != null);
+    internal bool DialogueAllowed => SpeechEnabled && !ConcertInProgress;
+    private bool VoiceAllowed => DialogueAllowed && _settings.VoiceEnabled && _settings.VoiceVolume > 0 && !Primary._settings.Muted && !Resting && !_gameMode && !_busy && !Memory.Silent(DateTimeOffset.Now);
+    private void SpeakWindows(string text)
+    {
+        if (!VoiceAllowed || string.IsNullOrWhiteSpace(text)) return;
+        try
+        {
+            var type = Type.GetTypeFromProgID("SAPI.SpVoice");
+            if (type == null) { SpeechServices.VoiceDiagnostic("SpeakWindows: SAPI.SpVoice not registered"); return; }
+            _voice ??= Activator.CreateInstance(type);
+            if (_voice != null) { ((dynamic)_voice).Volume = Math.Clamp(_settings.VoiceVolume, 0, 100); ((dynamic)_voice).Speak(text, 19); }
+            else SpeechServices.VoiceDiagnostic("SpeakWindows: voice instance is null");
+        }
+        catch (Exception ex) { SpeechServices.VoiceDiagnostic("SpeakWindows failed", ex); }
+    }
     private void StopVoice()
     {
         CancelSpeech();
@@ -619,6 +655,7 @@ public partial class MainWindow : Window
     {
         var chars = AvailableCharacters().ToList();
         if (chars.Count == 0) chars.Add(_settings.Character);
+        if (!_isPrimary) _settings.ConcertEffects = Primary._settings.ConcertEffects;
         var win = new SettingsWindow(_settings, chars, ApplySettings, _isPrimary, _songPlayer?.Playlist);
         win.ShowDialog();
     }
@@ -642,6 +679,7 @@ public partial class MainWindow : Window
     private void ApplySettings(PetSettings s)
     {
         _stage?.RefreshWords();
+        RefreshConcertEffects();
         UpdateDictationKey();
         if (_isPrimary) _handsFree?.Refresh();
         if (_isPrimary)
@@ -702,27 +740,48 @@ public partial class MainWindow : Window
     private StageWindow? _stage;
     private bool _stageFailed;
 
+    private static void ToggleConcertEffects()
+    {
+        var settings = Primary._settings;
+        settings.ConcertEffects = !settings.ConcertEffects;
+        settings.Save();
+        RefreshConcertEffects();
+    }
+
+    private static void RefreshConcertEffects()
+    {
+        foreach (var pet in Pets)
+        {
+            pet._stageFailed = false;
+            if (pet._stage != null || pet._mascot.IsSinging) pet.UpdateStage();
+        }
+    }
+
     private void UpdateStage()
     {
         var player = (_duetLeader ?? this)._songPlayer;
         StageWords words = _settings.Captions && _duetLeader == null && player?.Playing == true
             ? new(player, _settings, Account, _duetPartner?.Account, _rider != null, player.CaptionLine(false), player.CaptionLine(true))
             : default;
-        bool lights = _settings.StageLights && !Primary._settings.PerformanceMode;
+        bool effects = Primary._settings.ConcertEffects && !Primary._settings.PerformanceMode;
+        bool lights = effects && _settings.StageLights;
+        bool evil = PetResources.Speaker(_mascot.CharacterName) == "Eviling";
+        bool pyro = effects && evil && Primary._settings.EvilPyrotechnics && player?.Playing == true;
         if (!_mascot.IsSinging || _mascot.TakingStage || _stageFailed || !IsVisible || player?.CurrentTitle == null ||
-            _originalRunning || _gameMode || (!lights && words.Front == null && words.Back == null))
+            _originalRunning || _gameMode || (!lights && !pyro && words.Front == null && words.Back == null))
         {
             _stage?.Hide();
             return;
         }
         try
         {
-            _stage ??= new StageWindow(this, Pack, PetResources.Speaker(_mascot.CharacterName) == "Eviling");
+            _stage ??= new StageWindow(this, Pack, evil);
             var feet = PetImage.TranslatePoint(new Point(PetImage.ActualWidth / 2, PetImage.ActualHeight), this);
             bool duet = _duetLeader != null || _duetPartner != null;
             bool singing = !duet && _rider == null || player.Sounds(_mascot.CharacterName, duet);
             _stage.Present(_mascot.WorkArea, new Point(Left + feet.X, Top + feet.Y), _scale, player.Beat, lights, words,
-                _settings.ShowLamps, _settings.MovingLights, player.Loud, singing);
+                _settings.ShowLamps, _settings.MovingLights, player.Loud, singing,
+                StagePyrotechnics.At(player.CaptionPosition - .12, player.Beat, pyro, player.Loud, singing, player.NearEnd));
         }
         catch (Exception ex) when (ex is IOException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -892,6 +951,7 @@ public partial class MainWindow : Window
         _oneSong = once;
         if (!_songPlayer.PrepareAt(idx)) { ShowBubble("Unable to find the local song."); return; }
         _performance = new StagePlayback(Environment.TickCount64);
+        SilenceDialogueForConcert();
         _songPoll.Start();
         var area = _mascot.WorkArea;
         _mascot.TakeStage(_settings.SongPlace, _scale);
@@ -910,8 +970,7 @@ public partial class MainWindow : Window
                 MountTurtle(turtle, frames);
             }
         }
-        var names = artist.Split('&', StringSplitOptions.TrimEntries);
-        if (names.Contains("Neuro", StringComparer.OrdinalIgnoreCase) && names.Contains("Evil", StringComparer.OrdinalIgnoreCase))
+        if (SongRequests.By(artist, "Neuron") && SongRequests.By(artist, "Eviling"))
         {
             string? partner = PetResources.SocialRole(_mascot.CharacterName) switch { "Neuron" => "Eviling", "Eviling" => "Neuron", _ => null };
             _duetPartner = partner == null ? null : Pets.FirstOrDefault(p => PetResources.SocialRole(p._mascot.CharacterName) == partner &&
@@ -923,6 +982,19 @@ public partial class MainWindow : Window
                 if (_settings.SongPlace != 2) _duetPartner._mascot.WorkArea = area;
                 _duetPartner._mascot.TakeStage(_settings.SongPlace, _duetPartner._scale, _mascot.StagePosition);
             }
+        }
+    }
+
+    private static void SilenceDialogueForConcert()
+    {
+        _conversation = null;
+        _interjection = null;
+        _idleRequest?.Cancel();
+        foreach (var pet in Pets)
+        {
+            pet._speechGeneration++;
+            pet.StopVoice();
+            if (pet._captionTiming?.Dialogue == true) pet.Bubble.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -943,7 +1015,7 @@ public partial class MainWindow : Window
     private Rect _captionBounds = Rect.Empty;
     private void ShowBubble(string text, bool dialogue = false)
     {
-        if (dialogue && !SpeechEnabled) return;
+        if (dialogue && !DialogueAllowed) return;
         _captionOrder = ++_captionSequence;
         _captionBounds = Rect.Empty;
         int lifetime = Math.Clamp(_settings.BubbleSeconds, 1, 60);
@@ -1143,57 +1215,84 @@ public partial class MainWindow : Window
             try { _trayIcon.Icon = new Icon(iconPath); } catch (ArgumentException) { }
         }
         if (_trayIcon.Icon == null) _trayIcon.Icon = System.Drawing.SystemIcons.Application;
+        _trayIcon.ContextMenuStrip = BuildTrayMenu();
+        _trayIcon.DoubleClick += (_, _) => ShowPet();
+    }
+
+    private void ShowPet()
+    {
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    internal WinForms.ContextMenuStrip BuildTrayMenu()
+    {
         var menu = new WinForms.ContextMenuStrip();
-        // WPF and the notification icon share a dispatcher. Draw the initial popup
-        // now, even when layered-window updates keep the message queue busy.
-        menu.Opened += (_, _) => menu.Refresh();
-        _trayPauseMenu = new WinForms.ToolStripMenuItem(_paused ? "Resume animation" : "Pause animation"); _trayPauseMenu.Click += (_, _) => TogglePause(); menu.Items.Add(_trayPauseMenu);
-        _trayRepeatMenu = new WinForms.ToolStripMenuItem(RepeatLabel); _trayRepeatMenu.Click += (_, _) => CycleRepeat(); menu.Items.Add(_trayRepeatMenu);
-        menu.Items.Add("Show pet", null, (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); });
-        menu.Items.Add("Open pet menu", null, (_, _) => Dispatcher.InvokeAsync(() =>
+        WinForms.ToolStripMenuItem Add(string label, Action? run = null, WinForms.ToolStripMenuItem? parent = null)
         {
-            Show();
-            WindowState = WindowState.Normal;
-            Activate();
-            OpenPetMenu();
-        }));
-        menu.Items.Add("Summon everyone", null, (_, _) => Summon());
-        menu.Items.Add("Manage pets...", null, (_, _) => OpenRoster());
-        menu.Items.Add("Chat and commands", null, (_, _) => { Show(); OpenChat(); });
-        var passthrough = new WinForms.ToolStripMenuItem("Click through");
-        passthrough.Click += (_, _) => ToggleMouseMode();
-        menu.Opening += (_, _) => { MarkReplay(); passthrough.Checked = _clickThrough; };
-        menu.Items.Add(passthrough);
-        var mute = new WinForms.ToolStripMenuItem("Mute");
-        mute.Click += (_, _) => ShowBubble(ToggleShared(true));
-        menu.Opening += (_, _) => mute.Checked = _settings.Muted;
-        menu.Items.Add(mute);
-        menu.Items.Add("Restore moved windows", null, (_, _) => RestorePlayedWindows());
-        menu.Items.Add("Toggle game mode", null, (_, _) => ToggleGameMode());
-        if (OriginalAvailable) menu.Items.Add("Switch to original NeuroPet...", null, (_, _) => OpenOriginal());
-        menu.Items.Add("Hide pet", null, (_, _) => Hide());
+            var item = new WinForms.ToolStripMenuItem(label);
+            if (run != null) item.Click += (_, _) => run();
+            (parent?.DropDownItems ?? menu.Items).Add(item);
+            return item;
+        }
+
+        // Paint before animation updates can fill the shared dispatcher queue.
+        menu.Opened += (_, _) => menu.Refresh();
+        Add("Show pet", ShowPet);
+        Add("Open pet menu", () => Dispatcher.InvokeAsync(() => { ShowPet(); OpenPetMenu(); }));
+        Add("Chat and commands", () => { ShowPet(); OpenChat(); });
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("🎵 Sing", null, (_, _) => DoSing());
-        menu.Items.Add("💃 Dance", null, (_, _) => _mascot.Dance());
-        menu.Items.Add("✋ Pat", null, (_, _) => DoPat());
-        menu.Items.Add("🫂 Hug", null, (_, _) => Respond(RunCommand("hug")!));
-        menu.Items.Add("😴 Yawn", null, (_, _) => _mascot.Yawn());
-        menu.Items.Add("💤 Doze", null, (_, _) => { _mascot.Doze(); ShowBubble("Zzz..."); });
-        menu.Items.Add("📸 Save group photo", null, (_, _) => ShowBubble(TakePhoto()));
-        menu.Items.Add("Save replay GIF", null, (_, _) => ExportReplay());
-        var rpsTray = new WinForms.ToolStripMenuItem("Rock, Paper, Scissors");
-        for (int i = 0; i < 3; i++) { int choice = i; rpsTray.DropDownItems.Add(new[] { "Rock", "Scissors", "Paper" }[i], null, (_, _) => DoRps(choice)); }
-        menu.Items.Add(rpsTray);
-        menu.Items.Add("😉 Wink", null, (_, _) => _mascot.Wink());
-        menu.Items.Add("🍽 Eat", null, (_, _) => Respond(GiveCookie()));
-        menu.Items.Add("💬 Say something", null, (_, _) => Say());
-        menu.Items.Add("Reminders and timers", null, (_, _) => Dispatcher.Invoke(OpenReminderList));
-        menu.Items.Add("Updates and assets...", null, (_, _) => Dispatcher.InvokeAsync(OpenDistribution));
-        menu.Items.Add("⚙ Settings", null, (_, _) => Dispatcher.Invoke(OpenSettings));
+
+        var play = Add("Play");
+        Add("Pat", DoPat, play);
+        Add("Hug", () => Respond(RunCommand("hug")!), play);
+        Add("Dance", () => _mascot.Dance(), play);
+        Add("Wink", () => _mascot.Wink(), play);
+        Add("Yawn", () => _mascot.Yawn(), play);
+        Add("Doze", () => { _mascot.Doze(); ShowBubble("Zzz..."); }, play);
+        Add("Eat", () => Respond(GiveCookie()), play);
+        Add("Say something", Say, play);
+        var rps = Add("Rock, paper, scissors", parent: play);
+        Add("Rock", () => DoRps(0), rps);
+        Add("Paper", () => DoRps(2), rps);
+        Add("Scissors", () => DoRps(1), rps);
+
+        var music = Add("Sing");
+        Add("Songs and queue...", OpenLibrary, music);
+        Add("Random song", DoSing, music);
+        _trayRepeatMenu = Add(RepeatLabel, CycleRepeat, music);
+        var effects = Add("Concert effects", ToggleConcertEffects, music);
+        Add("Stop song", StopSong, music);
+        var pets = Add("Pets");
+        Add("Summon everyone", () => Summon(), pets);
+        Add("Manage pets...", OpenRoster, pets);
+        Add("Hide pet", Hide, pets);
+        var tools = Add("Tools");
+        Add("Save group photo", () => ShowBubble(TakePhoto()), tools);
+        Add("Save replay GIF", () => ExportReplay(), tools);
+        Add("Manage reminders...", OpenReminderList, tools);
+        Add("Restore moved windows", RestorePlayedWindows, tools);
+        var game = Add("Game mode", ToggleGameMode, tools);
+        Add("Updates and assets...", () => Dispatcher.InvokeAsync(OpenDistribution), tools);
+        if (OriginalAvailable) Add("Switch to original NeuroPet...", OpenOriginal, tools);
+
         menu.Items.Add(new WinForms.ToolStripSeparator());
-        menu.Items.Add("Exit", null, (_, _) => ExitPets());
-        _trayIcon.ContextMenuStrip = menu;
-        _trayIcon.DoubleClick += (_, _) => { Show(); WindowState = WindowState.Normal; Activate(); };
+        _trayPauseMenu = Add(_paused ? "Resume animation" : "Pause animation", TogglePause);
+        var passthrough = Add("Click through", ToggleMouseMode);
+        var mute = Add("Mute", () => ShowBubble(ToggleShared(true)));
+        menu.Opening += (_, _) =>
+        {
+            MarkReplay();
+            passthrough.Checked = _clickThrough;
+            mute.Checked = _settings.Muted;
+            effects.Checked = _settings.ConcertEffects;
+            game.Text = _gameMode ? "End game mode" : "Game mode";
+        };
+        Add("Settings...", OpenSettings);
+        menu.Items.Add(new WinForms.ToolStripSeparator());
+        Add("Exit", ExitPets);
+        return menu;
     }
 
     private static IEnumerable<CookieWindow> LooseCookies =>
@@ -1574,7 +1673,7 @@ public partial class MainWindow : Window
         }
         if (_celebration == null && IsVisible && _headRide == null && _lonely == null && _conversation == null && DateTimeOffset.Now >= _freeAfter && !_mascot.IsSinging && !_mascot.IsAsleep &&
             !_paused && !_gameMode && !_busy && !Memory.Silent(DateTimeOffset.Now) && _settings.IdleChatter &&
-            LifeEnabled && SpeechEnabled && (_settings.DialogueBubbles || _settings.VoiceEnabled) && !_mascot.IsRps && Bubble.Visibility != Visibility.Visible &&
+            LifeEnabled && DialogueAllowed && (_settings.DialogueBubbles || _settings.VoiceEnabled) && !_mascot.IsRps && Bubble.Visibility != Visibility.Visible &&
             DateTime.Now >= _nextIdleTalk && !ChatterPaused && !HasQueuedInterjection)
         {
             if (Pets.Any(p => p.VoiceInProgress())) _nextIdleTalk = DateTime.Now.AddSeconds(1);
@@ -1589,10 +1688,9 @@ public partial class MainWindow : Window
         if (_mascot.IsSinging)
         {
             var leader = _duetLeader ?? this;
-            var frame = _songRidePose ?? (leader._songPlayer is { Playing: true } player
-                ? player.SingingFrame(_settings.Character, leader._duetPartner != null, _settings.SongSway,
-                    _mascot.Frames == FrameMode.Smooth) : null);
-            pair = _mascot.SingingFramePair(frame) ?? pair;
+            if (_songRidePose != null) pair = _mascot.SingingFramePair(_songRidePose) ?? pair;
+            else if (leader._songPlayer is { Playing: true } player)
+                pair = _mascot.StageFramePair(player, leader._duetPartner != null, _settings.SongSway) ?? pair;
         }
         if (_listeningTo is { } singer)
         {
@@ -1601,7 +1699,7 @@ public partial class MainWindow : Window
                 _mascot.StopListening();
                 _listeningTo = null;
             }
-            else pair = _mascot.ListeningPose(song.Beat, song.Loud && singer._settings.GlowSticks) ?? pair;
+            else pair = _mascot.ListeningPose(song.Beat, song.Loud && Primary._settings.ConcertEffects && singer._settings.GlowSticks) ?? pair;
         }
         if (pair == null) return;
         // Request the current image first. Subsequent frames warm off the UI thread.
@@ -1650,17 +1748,25 @@ public partial class MainWindow : Window
             handled = true;
             _menuPressed = false;
             if (GetCapture() == hwnd) ReleaseCapture();
-            Dispatcher.InvokeAsync(OpenPetMenu, System.Windows.Threading.DispatcherPriority.Input);
+            // Keep the release point on its original display even if the pointer
+            // or the sprite moves before the dispatcher's next input turn.
+            var device = PresentationSource.FromVisual(this)!.CompositionTarget.TransformFromDevice;
+            var client = new Point((short)(lParam.ToInt64() & 0xffff), (short)(lParam.ToInt64() >> 16));
+            var release = device.Transform(PointToScreen(device.Transform(client)));
+            Dispatcher.InvokeAsync(() => OpenPetMenu(release), System.Windows.Threading.DispatcherPriority.Input);
         }
         return IntPtr.Zero;
     }
 
-    private void OpenPetMenu()
+    private void OpenPetMenu(Point? release = null)
     {
         if (!IsVisible || ContextMenu.IsOpen || !IsEnabled) return;
         if (!IsActive) Activate();
         ContextMenu.PlacementTarget = this;
-        ContextMenu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        ContextMenu.Placement = release.HasValue ? System.Windows.Controls.Primitives.PlacementMode.AbsolutePoint :
+            System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+        ContextMenu.HorizontalOffset = release?.X ?? 0;
+        ContextMenu.VerticalOffset = release?.Y ?? 0;
         ContextMenu.IsOpen = true;
         // Give the popup its normal opportunity to capture first. If the tray
         // released capture late, restore it once, without taking it from a submenu,
@@ -1749,10 +1855,14 @@ public partial class MainWindow : Window
             if (_settings.PokeReactions && !_gameMode && !_busy && !Memory.Silent(DateTimeOffset.Now) &&
                 Random.Shared.NextDouble() < .7) SayCategory("dragged");
         }
+        DragAcrossDisplays(p, delta, new Point(_pressAnchor.X + dx, _pressAnchor.Y + dy));
+    }
+
+    internal void DragAcrossDisplays(Point p, DpiScale delta, Point anchor)
+    {
         var screen = WinForms.Screen.FromPoint(new System.Drawing.Point((int)p.X, (int)p.Y));
         Rect? pinned = _fixedScreen == null ? null : ScreenArea(_fixedScreen, delta);
         _mascot.WorkArea = TravelArea(_mascot.WorkArea, ScreenArea(screen, delta), pinned, MultiscreenEnabled);
-        var anchor = new Point(_pressAnchor.X + dx, _pressAnchor.Y + dy);
         if (pinned != null || !MultiscreenEnabled) anchor = ClampTravelPoint(anchor, _mascot.WorkArea);
         // Use the actual constrained anchor for velocity rather than the pointer outside that monitor.
         var now = DateTime.Now; double dt = Math.Max(0.016, (now - _lastDragTime).TotalSeconds); _dragVelocity = new Point((anchor.X - _lastDragPoint.X) / dt, (anchor.Y - _lastDragPoint.Y) / dt); _lastDragPoint = anchor; _lastDragTime = now;

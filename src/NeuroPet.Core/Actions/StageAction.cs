@@ -18,6 +18,8 @@ public sealed class StageAction : MAction
     public Point Goal { get; private set; }
     public bool Ready => _phase == "sing";
     private double _pickup;
+    // Each singer can join at a different time, even on the same shared score.
+    internal bool Joined;
     internal bool PickingUp => !_photo && Ready && _pickup < .48 && _frames["sing"] != null;
     internal bool HasMicrophone => !_photo && Ready && _pickup >= .24;
     internal ImagePair? MicrophonePose => !_photo && Ready && _frames["sing"] is { } set
@@ -46,6 +48,7 @@ public sealed class StageAction : MAction
         _phase = phase;
         _legTime = 0;
         _pickup = 0;
+        Joined = false;
     }
 
     private double Approach(double x, Mascot pet, FrameSet.RoleMotion motion, int ticks)

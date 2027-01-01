@@ -38,29 +38,58 @@ internal sealed class LandingRecovery(FrameSet? bounce, FrameSet? stand) : MActi
 // acceleration and drag independent of how often WPF asks for a picture.
 internal sealed class PackFall(FrameSet? frames, double vx, double vy, double scale = 1) : MAction
 {
-    private readonly FrameSet.Physics _physics = frames?.Flight ?? new(2, .05, .1);
-    private double _remaining;
-    private bool _landed;
+    private readonly FlightMotion _flight = new(frames?.Flight ?? new(2, .05, .1), vx, vy);
     public override FrameSet? Frames => frames;
-    public override bool HasNext(double dt) => !_landed && Time < 60;
+    public override bool HasNext(double dt) => !_flight.Landed && Time < 60;
 
     public override void Tick(double dt, Mascot pet, IGround ground)
     {
+        double elapsed = dt * pet.Speed;
+        _flight.Move(elapsed * 25, scale, pet, ground, Time == 0);
+        Advance(elapsed);
+    }
+}
+
+// Fall.java carries the fractional parts of both velocities between 40 ms
+// ticks. Interpolate the integer displacement, never reapply gravity per render.
+internal sealed class FlightMotion(FrameSet.Physics physics, double vx, double vy)
+{
+    private double _remaining, _modX, _modY, _dx, _dy;
+    public bool Landed { get; private set; }
+    public Vector Velocity => new(vx, vy);
+    public void Rebound(Vector velocity)
+    {
+        vx = velocity.X;
+        vy = velocity.Y;
+        _remaining = 0;
+    }
+
+    private static double Displacement(double velocity, ref double carry)
+    {
+        carry += velocity % 1;
+        double move = Math.Truncate(velocity) + Math.Truncate(carry);
+        carry %= 1;
+        return move;
+    }
+
+    internal void Move(double ticks, double scale, Mascot pet, IGround ground, bool first)
+    {
+        if (!double.IsFinite(scale) || scale <= 0) scale = 1;
+        if (!double.IsFinite(ticks) || ticks < 0) return;
         var area = ground.WorkArea;
-        if (Time == 0 && vy >= 0 && ground.IsOnGround(pet.Anchor))
+        if (first && vy >= 0 && ground.IsOnGround(pet.Anchor))
         {
-            _landed = true;
+            Landed = true;
             return;
         }
-        double elapsed = dt * pet.Speed;
-        Advance(elapsed);
-        double ticks = elapsed * 25;
-        while (ticks > 1e-8 && !_landed)
+        while (ticks > 1e-8 && !Landed)
         {
             if (_remaining < 1e-8)
             {
-                vx *= 1 - _physics.DragX;
-                vy = vy * (1 - _physics.DragY) + _physics.Gravity * scale;
+                vx = (vx / scale - vx * physics.DragX / scale) * scale;
+                vy = (vy / scale - vy * physics.DragY / scale + physics.Gravity) * scale;
+                _dx = Displacement(vx, ref _modX);
+                _dy = Displacement(vy, ref _modY);
                 _remaining = 1;
                 if (vx != 0) pet.LookRight = vx > 0;
             }
@@ -68,20 +97,20 @@ internal sealed class PackFall(FrameSet? frames, double vx, double vy, double sc
             ticks -= step;
             _remaining -= step;
             var start = pet.Anchor;
-            double x = start.X + vx * step;
-            double y = start.Y + vy * step;
+            double x = start.X + _dx * step;
+            double y = start.Y + _dy * step;
             if (x < area.Left || x > area.Right)
             {
                 x = Math.Clamp(x, area.Left, area.Right);
-                vx = 0;
+                vx = _dx = _modX = 0;
             }
             if (y < area.Top)
             {
                 y = area.Top;
-                vy = 0;
+                vy = _dy = _modY = 0;
             }
             // A falling pet can cross a short ledge between render frames.
-            if (y >= start.Y)
+            if (vy >= 0 && y >= start.Y)
             {
                 int slices = Math.Max(1, (int)Math.Ceiling(Math.Abs(x - start.X) / 3));
                 for (int i = 1; i <= slices; i++)
@@ -90,7 +119,7 @@ internal sealed class PackFall(FrameSet? frames, double vx, double vy, double sc
                     double floor = ground.FloorY(at);
                     if (start.Y + (y - start.Y) * i / slices < floor) continue;
                     pet.Anchor = new Point(at, floor);
-                    _landed = true;
+                    Landed = true;
                     return;
                 }
             }

@@ -172,7 +172,7 @@ public partial class MainWindow
 
         var line = speaker?.EventLine("hide.start", "Find me!");
         if (speaker != null && line != null) speaker.Respond(line);
-        var opening = new HideOpening(speaker is { SpeechEnabled: true } && speaker._settings.DialogueBubbles ? line?.Length ?? 0 : 0);
+        var opening = new HideOpening(speaker is { DialogueAllowed: true } && speaker._settings.DialogueBubbles ? line?.Length ?? 0 : 0);
         long start = Environment.TickCount64;
         while (Current())
         {

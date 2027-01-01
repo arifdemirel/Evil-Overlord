@@ -92,13 +92,13 @@ internal sealed class StageWindow : Window
     }
 
     public void Present(Rect area, Point feet, double scale, double beat, bool lights, StageWords words,
-        bool fixtures = true, bool moving = true, bool loud = false, bool singing = true)
+        bool fixtures = true, bool moving = true, bool loud = false, bool singing = true, StagePyrotechnics pyro = default)
     {
         Width = Math.Min(640, area.Width);
         Height = Math.Clamp(feet.Y - area.Top, 1, area.Height);
         Top = area.Top;
         Left = Math.Clamp(feet.X - Width / 2, area.Left, Math.Max(area.Left, area.Right - Width));
-        _art.Update(feet.X - Left, scale, beat, lights, fixtures, moving, loud, singing);
+        _art.Update(feet.X - Left, scale, beat, lights, fixtures, moving, loud, singing, pyro);
         _front.Update(words, false);
         _back.Update(words, true);
         if (words.Front != null || words.Back != null)
@@ -128,9 +128,12 @@ internal sealed class StageWindow : Window
         private readonly Color[] _tints;
         private double _center, _scale, _beat;
         private bool _lights, _fixtures, _moving, _loud, _singing;
+        private readonly bool _evil;
+        private StagePyrotechnics _pyro;
 
         public StageArt(string root, bool evil)
         {
+            _evil = evil;
             string prefix = evil ? "lamp_e_" : "lamp_n_";
             _parts = new[] { "back", "head", "front" }.Select(part => ImagePair.Shared(
                 Path.Combine(root, "ui", prefix + part + ".png"), null)).ToArray();
@@ -140,9 +143,11 @@ internal sealed class StageWindow : Window
         }
 
         public void Update(double center, double scale, double beat, bool lights,
-            bool fixtures, bool moving, bool loud, bool singing)
+            bool fixtures, bool moving, bool loud, bool singing, StagePyrotechnics pyro)
         {
-            if (!lights && !_lights && _scale == scale && _center == center) return;
+            if (!_evil) pyro = default;
+            if (!lights && !_lights && !pyro.Active && !_pyro.Active && _scale == scale && _center == center) return;
+            _pyro = pyro;
             _fixtures = fixtures;
             _moving = moving;
             _loud = loud;
@@ -161,6 +166,7 @@ internal sealed class StageWindow : Window
                 Lamp(dc, -1);
                 Lamp(dc, 1);
             }
+            StagePyroRenderer.Draw(dc, ActualWidth, ActualHeight, _center, _scale, _pyro);
         }
 
         private void Lamp(DrawingContext dc, int side)

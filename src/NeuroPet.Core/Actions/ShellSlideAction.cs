@@ -9,6 +9,7 @@ internal sealed class ShellSlideAction(FrameSet frames, double push, double scal
     Func<double, double, double>? contact) : MAction
 {
     private double _carry, _turn;
+    private double? _position;
     private int _bump = -1;
     internal double Velocity { get; private set; } = Math.CopySign(Math.Clamp(Math.Abs(push) / scale, 9, 30) * scale, push);
     internal int Pose { get; private set; }
@@ -26,7 +27,10 @@ internal sealed class ShellSlideAction(FrameSet frames, double push, double scal
             if (!ground.IsOnGround(pet.Anchor)) { pet.ReleaseDrag(Velocity * 25); return; }
             var area = ground.WorkArea;
             double margin = Math.Min(32 * scale, area.Width / 2);
-            double x = pet.Anchor.X + Velocity;
+            // Preserve subpixel travel between steps. A moving platform can relocate the shell.
+            double x = _position ?? pet.Anchor.X;
+            if (Math.Abs(pet.Anchor.X - x) > 3) x = pet.Anchor.X;
+            x += Velocity;
             bool bumped = false;
             if (x < area.Left + margin && Velocity < 0 || x > area.Right - margin && Velocity > 0)
             {
@@ -41,7 +45,8 @@ internal sealed class ShellSlideAction(FrameSet frames, double push, double scal
                 Velocity = after;
             }
             if (bumped) _bump = 0;
-            pet.Anchor = new Point(x, pet.Anchor.Y);
+            _position = x;
+            pet.Anchor = new Point(Math.Floor(x + .5), pet.Anchor.Y);
             if (!ground.IsOnGround(pet.Anchor)) { pet.ReleaseDrag(Velocity * 25); return; }
             _turn += Velocity * .14 / scale;
             Velocity = Math.CopySign(Math.Max(0, Math.Abs(Velocity) * .976 - .1 * scale), Velocity);

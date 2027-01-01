@@ -69,6 +69,9 @@ static partial class Program
             Check(clip.Dance is { Intro: 12, Outro: 12, Body: 192, FramesPerBeat: 12 } timing &&
                 timing.Door(4.01) == 8 && timing.Door(13) == 16 && timing.Door(18) == 18,
                 character + " reads XML dance transitions across cycle boundaries");
+            Check(clip.Dance!.PoseTick(-4, -5, -4, 12, true) == 156 &&
+                clip.Dance.PoseTick(-.01, -5, -4, 12, false) == 198,
+                character + " wraps pre-roll beats into the dance loop in both frame modes");
         }
         var actor = new Mascot(new Rect(0, 0, 900, 600), Path.Combine(root, "img", "Eviling")) { ScanWindows = false };
         actor.DanceTo(new DanceClock(), 24, true);

@@ -9,12 +9,17 @@ static partial class Program
     private static async Task TestKaraoke(string dir)
     {
         var settings = new PetSettings();
+        const string credits = "Neuro-sama & Evil Neuro";
+        Check(SongRequests.By(credits, "Neuron") && SongRequests.By(credits, "Eviling") && !SongRequests.By(credits, "Tuteling"),
+            "catalog duet credits resolve the same performers as local song requests");
         Check(!settings.Karaoke && !settings.KaraokeDelete, "catalog lookup and copy deletion start disabled");
         Check(!settings.KaraokeChat, "catalog requests from chat require separate consent");
-        settings.KaraokeChat = settings.Karaoke = settings.KaraokeDelete = true;
+        Check(!settings.KaraokeManualDownload, "manual song downloads start disabled");
+        settings.KaraokeManualDownload = settings.KaraokeChat = settings.Karaoke = settings.KaraokeDelete = true;
         string profile = Path.Combine(dir, "karaoke-test.json");
         settings.Save(profile);
-        Check(PetSettings.Load(profile) is { Karaoke: true, KaraokeChat: true, KaraokeDelete: true }, "karaoke preferences survive a settings reload");
+        Check(PetSettings.Load(profile) is { Karaoke: true, KaraokeChat: true, KaraokeManualDownload: true, KaraokeDelete: true }, "karaoke preferences survive a settings reload");
+        await TestManualDownload(Path.Combine(dir, "download-fixture"));
 
         int calls = 0;
         using var client = new HttpClient(new DownloadFixture(request =>
@@ -35,7 +40,7 @@ static partial class Program
         }));
         var page = await KaraokeCatalog.Search("  Test A ", 1, default, client);
         var entry = page.Items.Single();
-        Check(calls == 1 && page.HasMore && entry.Label == "Evil & Neuro - Test A" && entry.Details.Contains("1:35") &&
+        Check(calls == 1 && page.HasMore && entry.RecordingPath == null && entry.Label == "Evil & Neuro - Test A" && entry.Details.Contains("1:35") &&
             entry.Date == "2026-12-01", "catalog ignores media URLs, duplicates and malformed entries");
         Check(entry.Match(["Test A.wav", "Evil & Neuro - Test A (Instrumental).wav", "Evil & Neuro - Test A (Vocals).wav"]) ==
             "Evil & Neuro - Test A (Vocals).wav", "karaoke prefers the local vocal recording with matching performers");
@@ -110,5 +115,75 @@ static partial class Program
         player.LoadPlaylist(songs);
         Check(other != copy && !await KaraokeCopies.Remove(songs, player.Key(other), () => false) && File.Exists(other),
             "duplicate names remain isolated and edits to timing files protect the entire set");
+    }
+
+    private sealed class WaitingDownload : HttpMessageHandler
+    {
+        internal readonly TaskCompletionSource Started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            Started.TrySetResult();
+            await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException();
+        }
+    }
+
+    private static async Task TestManualDownload(string songs)
+    {
+        using var metadata = new HttpClient(new DownloadFixture(_ => new HttpResponseMessage { Content = new StringContent("""
+            {"totalCount":1,"items":[{"id":"fixture-01","title":"Test","hasLyrics":true,"absolutePath":"/uploads/A%20B #1?.mp3"}]}
+            """) }));
+        var entry = (await KaraokeCatalog.Search("Test", 0, default, metadata)).Items.Single();
+        Check(entry.HasLyrics, "the song catalog reports available captions without fetching text");
+        var lrc = CatalogCaptions.ConvertToLrc("""
+            [{"time":"00:00:05.37","text":"  Fixture\n one "},{"time":59.999,"text":"♪"},
+             {"time":"01:02.5","text":"Two [03:02]"},{"time":-1,"text":"bad"},{"time":"0:64","text":"bad"},{}]
+            """u8.ToArray());
+        Check(lrc?.ReplaceLineEndings("\n") == "[00:05.37]Fixture one\n[01:00.00]\n[01:02.50]Two (03:02)\n",
+            "timed text handles hours, fractional seconds, timestamp rollover, clear cues and embedded tags");
+        Check(CatalogCaptions.ConvertToLrc("""[{"time":3,"text":"♫"}]"""u8.ToArray()) == null,
+            "a caption response with no text does not create an empty sidecar");
+        Check(KaraokeDownload.Address(entry)?.AbsoluteUri == "https://idk.neurokaraoke.com/uploads/A%20B%20%231%3F.mp3",
+            "catalog upload paths use a fixed host and escaped filenames");
+        foreach (var path in new[] { "//other.invalid/a.mp3", "https://other.invalid/a.mp3", "../a.mp3", "%2e%2e/x.wav",
+            "uploads/%2fx.mp3", "a\\b.wav", "foo/%252e%252e/a.wav", "empty.exe", "file.wav?next=evil" })
+            Check(KaraokeDownload.Address(entry with { RecordingPath = path }) == null, "reject unsafe or unsupported recording path " + path);
+
+        var handler = new WaitingDownload();
+        using var stalled = new HttpClient(handler);
+        using var cancel = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        var progress = new Progress<int>();
+        var pending = KaraokeDownload.SaveAsync(entry, songs, progress, cancel.Token, stalled);
+        await handler.Started.Task.WaitAsync(cancel.Token);
+        Check(await KaraokeDownload.SaveAsync(entry, songs, progress, cancel.Token, stalled) == null,
+            "a second pet cannot start or queue a parallel song download");
+        cancel.Cancel();
+        try { await pending; throw new Exception("Expected cancellation"); }
+        catch (OperationCanceledException) { Check(!Directory.Exists(songs), "cancelled download leaves the library untouched"); }
+
+        foreach (string mode in new[] { "redirect", "oversized", "truncated", "html" })
+        {
+            using var client = new HttpClient(new DownloadFixture(_ =>
+            {
+                var response = new HttpResponseMessage { Content = new StringContent(mode == "html" ? "<html>oops</html>" : "ID3 dummy header") };
+                if (mode == "redirect") response.StatusCode = System.Net.HttpStatusCode.Found;
+                if (mode == "oversized") response.Content.Headers.ContentLength = 80_000_001;
+                if (mode == "truncated") response.Content.Headers.ContentLength = 100;
+                return response;
+            }));
+            try { await KaraokeDownload.SaveAsync(entry, songs, progress, default, client); throw new Exception("Accepted " + mode); }
+            catch (InvalidDataException) { Check(!Directory.Exists(songs), "no library entry for " + mode + " response"); }
+        }
+        using var unavailable = new HttpClient(new DownloadFixture(request =>
+            request.RequestUri?.Host == "api.neurokaraoke.com" ? new HttpResponseMessage { Content = new StringContent("{bad json") }
+                : new HttpResponseMessage { Content = new ByteArrayContent(TestPcm()) }));
+        var song = await KaraokeDownload.SaveAsync(entry with { RecordingPath = "test.wav" }, songs,
+            progress, default, unavailable, captions: true);
+        Check(song != null && File.Exists(song) && SongPlayer.ScoreSeconds(song) == 8 && !File.Exists(Path.ChangeExtension(song, ".lrc")),
+            "unavailable catalog captions preserve the selected recording and local animation timing");
+        using var stopped = new CancellationTokenSource();
+        stopped.Cancel();
+        try { RecordingScore.TryCreate(song!, stopped.Token); throw new Exception("Expected score cancellation"); }
+        catch (OperationCanceledException) { Check(SongPlayer.ScoreSeconds(song!) == 8, "cancelled timing work preserves an existing score"); }
     }
 }

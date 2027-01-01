@@ -15,7 +15,7 @@ public partial class MainWindow
         HasQueuedInterjection || _chat?.IsVisible == true;
 
     private bool CloneCanSpeak(DateTimeOffset now, string category) =>
-        SpeechEnabled && !_busy && !_gameMode && !Memory.Silent(now) && (_settings.DialogueBubbles || VoiceAllowed) &&
+        DialogueAllowed && !_busy && !_gameMode && !Memory.Silent(now) && (_settings.DialogueBubbles || VoiceAllowed) &&
         Dialogue.HasCategory(Account + "." + category) &&
         !Pets.Any(p => p != this && (p.Leaving || p.Bubble.IsVisible || p.VoiceInProgress()));
 
