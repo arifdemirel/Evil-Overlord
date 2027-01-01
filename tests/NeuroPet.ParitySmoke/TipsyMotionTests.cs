@@ -22,6 +22,34 @@ static partial class Program
         bool matches = true;
         foreach (int expected in positions) { reference.Tick(.04, sample, sample); matches &= sample.Anchor.X == expected; }
         Check(matches, "tipsy stride matches the reference action's first twelve steps");
+        var framedPet = NewPet();
+        var framed = new TipsyAction(null, 1, () => true, () => { }, new NoPauseRandom());
+        bool framesMatch = framed.Pose == "drunk_w00";
+        for (int i = 0; i < 72; i++)
+        {
+            framed.Tick(.04, framedPet, framedPet);
+            framesMatch &= framed.Pose == $"drunk_w{i % 48:00}";
+        }
+        for (int i = 0; i < 20; i++)
+        {
+            framed.Tick(.04, framedPet, framedPet);
+            framesMatch &= framed.Pose == $"drunk_h{i:00}";
+        }
+        framed.Tick(.04, framedPet, framedPet);
+        framesMatch &= framed.Pose == "drunk_w00";
+        Check(framesMatch, "tipsy walk and hiccup display every reference frame in order");
+        var drinker = NewPet();
+        var drinking = drinker.Taste(true, false);
+        Check(!drinker.StartTipsy(1, () => true, () => { }, drinking), "tipsy walking cannot interrupt an unfinished drink");
+        drinker.Tick(2.4);
+        Check(drinking.Finished && drinker.StartTipsy(1, () => true, () => { }, drinking) && drinker.IsTipsyWalking,
+            "a completed drink enters the tipsy walk immediately");
+        var interrupted = NewPet();
+        var oldDrink = interrupted.Taste(true, false);
+        interrupted.Tick(2.4);
+        interrupted.JumpTo(new Point(600, area.Bottom));
+        Check(!interrupted.StartTipsy(1, () => true, () => { }, oldDrink),
+            "a completed drink cannot overwrite a newer action");
         int hiccupsA = 0, hiccupsB = 0;
         var first = new TipsyAction(null, 1, () => true, () => hiccupsA++, new NoPauseRandom());
         var second = new TipsyAction(null, 1, () => true, () => hiccupsB++, new NoPauseRandom());
@@ -39,6 +67,6 @@ static partial class Program
         Check(stopping.HasNext(.04), "sobering waits until an upright point in the wobble");
         stopping.Tick(.04, sober, sober);
         Check(!stopping.HasNext(.04), "sobering stops the walk at the next upright point");
-        a.CancelPreloading(); b.CancelPreloading(); edge.CancelPreloading(); sober.CancelPreloading(); sample.CancelPreloading();
+        a.CancelPreloading(); b.CancelPreloading(); edge.CancelPreloading(); sober.CancelPreloading(); sample.CancelPreloading(); framedPet.CancelPreloading(); drinker.CancelPreloading(); interrupted.CancelPreloading();
     }
 }

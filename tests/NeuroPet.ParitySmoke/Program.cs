@@ -2228,6 +2228,7 @@ static partial class Program
                         new TimedCaptions.Line(0, 1, .7, "Stage check"), null));
                 await Task.Delay(250);
                 Check(stage.IsVisible && !stage.IsHitTestVisible && !stage.IsActive, "non-activating stage window");
+                TestWindowLayering(window, stage);
                 stage.Close();
                 await TestStage(window, app);
                 await TestTapBursts(window, app);

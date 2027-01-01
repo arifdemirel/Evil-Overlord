@@ -169,11 +169,11 @@ public partial class MainWindow
         }
     }
 
-    private void BeginTipsy() => _mascot.StartTipsy(_scale, () => Tipsy, () =>
+    private void BeginTipsy(TasteAction? completedTaste = null) => _mascot.StartTipsy(_scale, () => Tipsy, () =>
     {
         if (!VoiceInProgress() && !HasConversation)
             ShowBubble(EventLine("rum.hic", "Hic!"), dialogue: true);
-    });
+    }, completedTaste);
 
     internal void Taste(Treat kind, int state)
     {
@@ -246,6 +246,7 @@ public partial class MainWindow
         if (rum)
         {
             _tipsyUntil = Math.Min(now + 100000, Math.Max(now, _tipsyUntil) + 38000);
+            if (action.Finished && _mascot.CharacterName == "Tuteling" && CanEat) BeginTipsy(action);
             _ = CommentOnRumLater(_tasted.Count > 1 ? "rum.scold" : "rum.drunk");
         }
         else

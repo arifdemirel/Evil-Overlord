@@ -42,6 +42,23 @@ static partial class Program
         Check(result == true && AssetPack.Pending(baseDir), "real ZIP staged by first-run dialog");
         AssetPack.Apply(baseDir);
         Check(AssetPack.Ready(baseDir), "English assets installed");
+        Check(CuratedAssets.IsCurrent(baseDir, CancellationToken.None), "previously installed curated files are recognized without a marker");
+        string checkDir = Path.Combine(baseDir, "asset-check-fixture");
+        Directory.CreateDirectory(checkDir);
+        File.WriteAllText(Path.Combine(checkDir, "example.txt"), "expected");
+        string expectedHash = Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(checkDir, "example.txt"))));
+        string fixtureManifest = $"{expectedHash}\t8\texample.txt\n";
+        Check(CuratedAssets.Matches(checkDir, new StringReader(fixtureManifest), CancellationToken.None),
+            "content check recognizes matching files");
+        File.WriteAllText(Path.Combine(checkDir, "example.txt"), "modified");
+        Check(!CuratedAssets.Matches(checkDir, new StringReader(fixtureManifest), CancellationToken.None),
+            "content check detects changed files even when their size is unchanged");
+        using (var icon = TrayArtwork.Create(AssetPack.Root(baseDir)))
+        using (var bitmap = icon.ToBitmap())
+            Check(bitmap.GetPixel(16, 16).A != 0, "tray icon contains the curated character artwork");
+        using (var icon = TrayArtwork.Create(checkDir))
+        using (var bitmap = icon.ToBitmap())
+            Check(bitmap.GetPixel(16, 16).A != 0, "tray icon fallback remains visible without assets");
         Check(!Directory.Exists(Path.Combine(AssetPack.Root(baseDir), "songs")) &&
             !Directory.Exists(Path.Combine(AssetPack.Root(baseDir), "tts")), "asset ZIP omits songs and service scripts");
         bool selected = false;
@@ -175,6 +192,11 @@ static partial class Program
                 using var updates = new UpdateHost();
                 var controls = new DistributionWindow(updates);
                 controls.Show();
+                int requests = 0;
+                using var noDownload = new HttpClient(new DownloadFixture(_ => { requests++; throw new IOException("unexpected download"); }));
+                await controls.InstallPack(null, client: noDownload);
+                Check(requests == 0 && controls.Result.Text.Contains("already up to date") && !AssetPack.Pending(baseDir),
+                    "current curated assets skip the download and stay installed");
                 Check(controls.Check.IsEnabled == updates.Configured && controls.DropArea.IsEnabled,
                     "asset import remains available with or without a signed release channel");
                 Check(controls.Download.Visibility == Visibility.Collapsed && controls.Skip.Visibility == Visibility.Collapsed,

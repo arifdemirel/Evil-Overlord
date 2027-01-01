@@ -106,7 +106,7 @@ internal partial class DistributionWindow : Window
         if (_import != null) return;
         using var cancel = _import = new();
         RefreshStatus();
-        Result.Text = path == null ? "Downloading curated assets…" : "Checking and installing " + Path.GetFileName(path) + "…";
+        Result.Text = path == null ? "Checking installed curated assets…" : "Checking and installing " + Path.GetFileName(path) + "…";
         Progress.Visibility = Visibility.Visible;
         Progress.Value = 0;
         var progress = new Progress<int>(value => Progress.Value = value);
@@ -115,6 +115,19 @@ internal partial class DistributionWindow : Window
         {
             if (path == null)
             {
+                if (source == null && await Task.Run(() => CuratedAssets.IsCurrent(AppContext.BaseDirectory, cancel.Token), cancel.Token))
+                {
+                    Result.Text = "The curated assets are already up to date. No download is needed.";
+                    return;
+                }
+                if (source == null && AssetPack.Ready(AppContext.BaseDirectory) &&
+                    System.Windows.MessageBox.Show(this, "Your installed character assets differ from the current curated pack. Installing it replaces the character artwork and keeps a backup; voice recordings, songs, settings and memories stay in place. Continue?",
+                        "Install curated assets", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+                {
+                    Result.Text = "Your installed assets were not changed.";
+                    return;
+                }
+                Result.Text = "Downloading curated assets…";
                 temporary = Path.Combine(Path.GetTempPath(), "evil-pet-assets-" + Guid.NewGuid().ToString("N") + ".zip");
                 var part = source ?? CuratedAssets.Part;
                 var text = new Progress<string>(message => Result.Text = message);

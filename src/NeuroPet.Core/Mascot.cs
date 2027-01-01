@@ -1361,9 +1361,9 @@ public sealed class Mascot : IGround
         return true;
     }
 
-    public bool StartTipsy(double scale, Func<bool> active, Action hiccup)
+    public bool StartTipsy(double scale, Func<bool> active, Action hiccup, TasteAction? completedTaste = null)
     {
-        if (!IsOnGround(Anchor) || !IsFree) return false;
+        if (!IsOnGround(Anchor) || !IsFree && !(completedTaste is { Finished: true } && ReferenceEquals(Tasting, completedTaste))) return false;
         _action = new TipsyAction(_frames.GetValueOrDefault("Drunk") ?? _frames["walk"] ?? _frames["stay"],
             scale, active, hiccup, _rng);
         return true;

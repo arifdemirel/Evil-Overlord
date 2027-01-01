@@ -13,6 +13,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NeuroPet.ParitySmoke" />
+    <EmbeddedResource Include="curated-assets-manifest.tsv" LogicalName="EvilPet.CuratedAssets.tsv" />
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
     <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
     <ProjectReference Include="..\NeuroPet.Core\NeuroPet.Core.csproj" />

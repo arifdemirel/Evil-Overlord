@@ -11,6 +11,35 @@ static partial class Program
 {
     [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindowLongW")]
     private static extern int ReadTestWindowStyle(nint handle, int index);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetWindow")]
+    private static extern nint ReadNextWindow(nint handle, uint command);
+    [System.Runtime.InteropServices.DllImport("user32.dll", EntryPoint = "GetForegroundWindow")]
+    private static extern nint ReadForegroundWindow();
+
+    private static void TestWindowLayering(Window pet, Window stage)
+    {
+        var otherPet = new Window { Width = 40, Height = 40, Topmost = true, ShowInTaskbar = false, ShowActivated = false };
+        var foreground = new Window { Width = 80, Height = 80, Topmost = true, ShowInTaskbar = false };
+        try
+        {
+            otherPet.Show();
+            foreground.Show();
+            foreground.Activate();
+            nint before = ReadForegroundWindow();
+            WindowLayering.Raise([stage], [pet, otherPet]);
+            nint target = new WindowInteropHelper(foreground).Handle;
+            bool Above(Window window)
+            {
+                nint wanted = new WindowInteropHelper(window).Handle;
+                for (nint current = ReadNextWindow(target, 3); current != 0; current = ReadNextWindow(current, 3))
+                    if (current == wanted) return true;
+                return false;
+            }
+            Check(Above(stage) && Above(pet) && Above(otherPet) && ReadForegroundWindow() == before,
+                "all pets and stage lights stay above a foreground topmost window without taking focus");
+        }
+        finally { foreground.Close(); otherPet.Close(); }
+    }
 
     private static async Task TestLiveDesktop(MainWindow window, PetSettings profile)
     {

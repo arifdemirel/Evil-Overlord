@@ -43,6 +43,7 @@ public partial class MainWindow : Window
     private bool _dragging;
     private Point _dragOffset;
     private WinForms.NotifyIcon? _trayIcon;
+    private Icon? _trayArtwork;
     private PetSettings _settings = new();
     private double _scale = 1.0;
     private static readonly DialogueLibrary Dialogue = new(Path.Combine(Pack, "conf", "neuro_lines.txt"),
@@ -1204,17 +1205,13 @@ public partial class MainWindow : Window
     internal WinForms.ContextMenuStrip? TrayMenu => _trayIcon?.ContextMenuStrip;
     private void CreateTrayIcon()
     {
+        _trayArtwork = TrayArtwork.Create(Pack);
         _trayIcon = new WinForms.NotifyIcon
         {
             Text = "Evil Pet",
+            Icon = _trayArtwork,
             Visible = true,
         };
-        var iconPath = Path.Combine(Pack, "ui", "pet.ico");
-        if (File.Exists(iconPath))
-        {
-            try { _trayIcon.Icon = new Icon(iconPath); } catch (ArgumentException) { }
-        }
-        if (_trayIcon.Icon == null) _trayIcon.Icon = System.Drawing.SystemIcons.Application;
         _trayIcon.ContextMenuStrip = BuildTrayMenu();
         _trayIcon.DoubleClick += (_, _) => ShowPet();
     }
@@ -1572,6 +1569,7 @@ public partial class MainWindow : Window
         StopSong();
         StopVoice();
         _trayIcon?.Dispose();
+        _trayArtwork?.Dispose();
         base.OnClosed(e);
     }
 

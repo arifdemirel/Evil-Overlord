@@ -14,7 +14,7 @@ internal sealed class TipsyAction(FrameSet? frames, double scale, Func<bool> act
     private bool _finished;
     public override FrameSet? Frames => frames;
     public override bool HasNext(double dt) => !_finished;
-    internal string Pose => _hic >= 0 ? $"drunk_h{_hic:00}" : $"drunk_w{_step % Ring:00}";
+    internal string Pose { get; private set; } = "drunk_w00";
 
     public override void Tick(double dt, Mascot pet, IGround ground)
     {
@@ -26,6 +26,7 @@ internal sealed class TipsyAction(FrameSet? frames, double scale, Func<bool> act
             if (!ground.IsOnGround(pet.Anchor)) { _finished = true; pet.ReleaseDrag(); return; }
             if (_hic >= 0)
             {
+                Pose = $"drunk_h{_hic:00}";
                 if (++_hic >= HicFrames)
                 {
                     _hic = -1; _wait = 70 + random.Next(110); _step = 0;
@@ -33,6 +34,7 @@ internal sealed class TipsyAction(FrameSet? frames, double scale, Func<bool> act
                 }
                 continue;
             }
+            Pose = $"drunk_w{_step % Ring:00}";
             _step++;
             if (_step % Ring == 0 || _step % Ring == Ring / 2)
             {

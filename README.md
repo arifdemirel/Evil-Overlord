@@ -18,6 +18,8 @@ For pre-generated English dialogue, optionally download **EvilPet-Generated-Voic
 
 For this signed portable release, open **Tools → Updates and assets** on the pet or use the tray menu. When an update is offered, choose to download it, then restart to install. Keep the extracted folder together and continue launching with **quick_start.bat**. Settings and local assets are kept. Earlier offline previews and the separate installer do not automatically move to this update channel.
 
+**Check or download curated assets** compares installed files with the reviewed pack for the current app version, including packs installed by older releases. If they match, no download is needed. If they differ, the app asks before replacing the artwork and retains a backup. App updates supply the identity of newer reviewed curated packs.
+
 ## Building and updating Evil Pet
 
 The public source repository is [arifdemirel/Evil-Overlord](https://github.com/arifdemirel/Evil-Overlord). This source-only repository excludes all assets, model weights and private user data. Nothing in the build scripts registers a runner or publishes a release automatically. Preview builds have no update channel and make no update requests. GitHub Actions runs only on manual dispatch from the repository’s default branch. The workflow never runs for pull requests.

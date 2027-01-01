@@ -27,6 +27,20 @@ public partial class MainWindow
     private static MainWindow Primary => (MainWindow)System.Windows.Application.Current.MainWindow;
     private static string AddressText(string line) => Memory.Address(line, (System.Windows.Application.Current?.MainWindow as MainWindow)?._settings);
     private static IEnumerable<MainWindow> Pets => AdditionalPets.Prepend(Primary);
+    private nint _lastForeground;
+
+    private void KeepPetsAboveForeground()
+    {
+        if (_gameMode || _busy || DesktopActivity.ForegroundFullscreen()) { _lastForeground = 0; return; }
+        nint foreground = GetForegroundWindow();
+        if (foreground == _lastForeground) return;
+        _lastForeground = foreground;
+        if (foreground == 0 || foreground == GetShellWindow()) return;
+        GetWindowThreadProcessId(foreground, out uint process);
+        if (process == Environment.ProcessId) return;
+        var pets = Pets.Where(p => p.IsVisible).ToArray();
+        WindowLayering.Raise(pets.Select(p => p._stage).OfType<Window>(), pets);
+    }
 
     private void StartClock()
     {
@@ -47,6 +61,7 @@ public partial class MainWindow
             }
             var now = DateTimeOffset.Now;
             CheckDesktop();
+            KeepPetsAboveForeground();
             CheckNews(now);
             CheckReactions();
             ExtrasClock(now);
