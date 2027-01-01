@@ -7,19 +7,19 @@ on:
         required: true
         type: string
       mode:
-        description: Preview stays on the runner. Draft uploads to a separate release repository for review.
+        description: Preview stays on the runner. Draft uploads release files for review.
         required: true
         type: choice
         default: preview
         options: [preview, signed, draft]
 permissions:
-  contents: read
+  contents: write
 concurrency:
   group: evil-pet-windows
   cancel-in-progress: false
 jobs:
   package:
-    if: github.event.repository.private == true && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: [self-hosted, Linux, X64, evil-pet]
     timeout-minutes: 30
     env:
@@ -27,7 +27,7 @@ jobs:
       DOTNET_NOLOGO: '1'
       RELEASE_VERSION: ${{ inputs.version }}
       MODE: ${{ inputs.mode }}
-      RELEASE_REPO: ${{ vars.EVILPET_RELEASE_REPOSITORY }}
+      RELEASE_REPO: ${{ vars.EVILPET_RELEASE_REPOSITORY || github.repository }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
@@ -51,7 +51,7 @@ jobs:
           if [[ "$MODE" == preview ]]; then
             dotnet tools/Release/bin/Release/net10.0/Release.dll preview "$GITHUB_REPOSITORY" "$RELEASE_VERSION" "$out"
           else
-            [[ -n "$RELEASE_REPO" && "$RELEASE_REPO" != "$GITHUB_REPOSITORY" && -n "$EVILPET_SIGNING_KEY" ]]
+            [[ -n "$RELEASE_REPO" && -n "$EVILPET_SIGNING_KEY" ]]
             dotnet tools/Release/bin/Release/net10.0/Release.dll build "$RELEASE_REPO" "$RELEASE_VERSION" "$out"
           fi
           echo "OUT=$out" >> "$GITHUB_ENV"
@@ -59,7 +59,7 @@ jobs:
       - name: Create an unpublished draft for manual review
         if: inputs.mode == 'draft'
         env:
-          GH_TOKEN: ${{ secrets.EVILPET_DRAFT_TOKEN }}
+          GH_TOKEN: ${{ secrets.EVILPET_DRAFT_TOKEN || github.token }}
         run: |
           set -euo pipefail
           [[ -n "$GH_TOKEN" ]]
