@@ -23,6 +23,10 @@ static partial class Program
         a.PutDown(174, 0);
         Check(!Hit(a, b), "slow releases do not knock another pet");
         a.PutDown(500, -250);
+        b.Anchor = new Point(440, 800);
+        Check(!Hit(a, b), "bodies sharing only an edge do not collide");
+        Check(ThrowCollisions.Hitbox(a.Anchor, 128, 128) == new Rect(374, 704, 51, 89),
+            "fractional sprite margins truncate to Java pixel bounds");
         b.Anchor = new Point(450, 800);
         Check(!Hit(a, b), "overlapping image margins cannot cause a bump");
         b.Anchor = a.Anchor;

@@ -11,12 +11,16 @@ namespace NeuroPet.App;
 internal sealed class UpdateHost : IDisposable
 {
     private static string AppFolder => Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-    private static string Parent => Path.GetDirectoryName(AppFolder)!;
-    private static string Script => Path.Combine(Parent, "tools", "native_update.ps1");
-    private static string Ready => Path.Combine(Parent, ".native-update", "ready.txt");
+    private static readonly bool Standalone = File.Exists(Path.Combine(AppFolder, "tools", "standalone_update.ps1")) &&
+        File.Exists(Path.Combine(AppFolder, "coreclr.dll"));
+    private static string Root => Standalone ? AppFolder : Path.GetDirectoryName(AppFolder)!;
+    private static string Script => Path.Combine(Root, "tools", Standalone ? "standalone_update.ps1" : "native_update.ps1");
+    private static readonly string UpdateArea = AppRelease.UpdateDirectory(AppFolder, Standalone);
+    private static bool Waiting => File.Exists(Path.Combine(UpdateArea, "ready.txt")) ||
+        File.Exists(Path.Combine(UpdateArea, "transaction.txt"));
     private static string StatePath => Path.Combine(AppFolder, "update-preferences.json");
-    private static bool Portable => Path.GetFileName(AppFolder).Equals("native", StringComparison.OrdinalIgnoreCase) &&
-        File.Exists(Script) && File.Exists(Path.Combine(Parent, "quick_start.bat"));
+    private static bool CanRestart => Standalone || Path.GetFileName(AppFolder).Equals("native", StringComparison.OrdinalIgnoreCase) &&
+        File.Exists(Script) && File.Exists(Path.Combine(Root, "quick_start.bat"));
     private static readonly Assembly Assembly = typeof(UpdateHost).Assembly;
     private static string Metadata(string name) =>
         Assembly.GetCustomAttributes<AssemblyMetadataAttribute>().FirstOrDefault(x => x.Key == name)?.Value ?? "";
@@ -31,7 +35,7 @@ internal sealed class UpdateHost : IDisposable
     internal string? SkippedVersion => _prefs.SkippedVersion;
     internal bool Automatic => _prefs.Automatic;
     internal bool Configured => _release != null;
-    internal bool Pending => Portable && File.Exists(Ready);
+    internal bool Pending => CanRestart && Waiting;
     internal bool Checking { get; private set; }
     internal string Status { get; private set; } = "This local build has no GitHub release channel.";
     internal event Action? Changed;
@@ -47,8 +51,8 @@ internal sealed class UpdateHost : IDisposable
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException) { }
         if (Pending) Status = "App update ready. Restart to install.";
-        if (!Portable || !AppRelease.ValidRepository(Repository) || Metadata("UpdatePublicKey") is not { Length: > 0 } key) return;
-        _release = new(Repository, key, Version, AppFolder, _http);
+        if (!CanRestart || !AppRelease.ValidRepository(Repository) || Metadata("UpdatePublicKey") is not { Length: > 0 } key) return;
+        _release = new(Repository, key, Version, AppFolder, _http, Standalone);
         if (!Pending) Status = _prefs.LastCheck is { } last ? $"Last check on {last.LocalDateTime:g}." : "Ready to check GitHub.";
         _timer.Tick += async (_, _) =>
         {
@@ -144,25 +148,26 @@ internal sealed class UpdateHost : IDisposable
 
     internal static bool RelaunchIfPending()
     {
-        if (!Portable || !File.Exists(Ready) || Environment.GetEnvironmentVariable(StartupCheck.Variable) != null) return false;
+        if (!CanRestart || Environment.GetEnvironmentVariable(StartupCheck.Variable) != null ||
+            (!Waiting && !File.Exists(Path.Combine(UpdateArea, "startup.txt")))) return false;
         try { Restart(); return true; }
         catch (Exception e)
         {
-            System.Windows.MessageBox.Show("Update deferred. Use Quick Start to retry.\n" + e.Message, "Evil Pet");
+            System.Windows.MessageBox.Show("Update deferred. Reopen Evil Pet to retry.\n" + e.Message, "Evil Pet");
             return false;
         }
     }
 
     internal static void Restart()
     {
-        if (!Portable) throw new IOException("Exit and open the app again to finish setup.");
+        if (!CanRestart) throw new IOException("Exit and open the app again to finish setup.");
         var info = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, @"WindowsPowerShell\v1.0\powershell.exe"))
         {
-            CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Parent
+            CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = Root
         };
         foreach (string value in new[] { "-NoProfile", "-File", Script, "-Action", "Restart", "-WaitForId", Environment.ProcessId.ToString() })
             info.ArgumentList.Add(value);
-        using var launcher = Process.Start(info) ?? throw new IOException("Could not start Quick Start.");
+        using var launcher = Process.Start(info) ?? throw new IOException("Could not start the updater.");
     }
 
     public void Dispose()

@@ -63,11 +63,21 @@ public sealed class ImagePair
     /// <summary>Returns the picture for the facing direction.</summary>
     public MascotImage Get(bool lookRight) => lookRight ? _right.Value : _left.Value;
 
-    private int _requested;
+    private TaskCompletionSource? _requested;
 
     internal void Preload()
     {
-        if (Interlocked.Exchange(ref _requested, 1) == 0) Decode();
+        RequestDecode(background: false);
+    }
+
+    private Task RequestDecode(bool background)
+    {
+        if (Volatile.Read(ref _requested) is { } existing) return existing.Task;
+        var request = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (Interlocked.CompareExchange(ref _requested, request, null) is { } winner) return winner.Task;
+        if (background) _ = Task.Run(Decode);
+        else Decode();
+        return request.Task;
     }
 
     private void Decode()
@@ -79,15 +89,21 @@ public sealed class ImagePair
         }
         catch (Exception ex) when (ex is System.IO.IOException or NotSupportedException or
             UnauthorizedAccessException or FormatException) { /* Skip invalid local artwork. */ }
+        finally { _requested!.TrySetResult(); }
     }
 
     // Never wait on the preloader's Lazy lock or decode a cold PNG while
     // rendering. Keep the last frame until the new frozen bitmap is ready.
-    public MascotImage? ReadyFrame(bool lookRight)
+    public MascotImage? ReadyFrame(bool lookRight) => ReadyFrame(lookRight, out _);
+
+    public MascotImage? ReadyFrame(bool lookRight, out Task? pending)
     {
+        pending = null;
         var image = lookRight && !_rightIsMirror ? _right : _left;
         if (image.IsValueCreated) return image.Value;
-        if (Interlocked.Exchange(ref _requested, 1) == 0) _ = Task.Run(Decode);
+        var decode = RequestDecode(background: true);
+        if (decode.IsCompleted) return image.IsValueCreated ? image.Value : null;
+        pending = decode;
         return null;
     }
 
@@ -98,6 +114,9 @@ public sealed class ImagePair
     {
         var bmp = new BitmapImage();
         bmp.BeginInit();
+        // ImageIO reads these sprites in their stored colour space. Applying a
+        // PNG's embedded ICC profile here shifts some palette entries by one.
+        bmp.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
         bmp.CacheOption = BitmapCacheOption.OnLoad;
         bmp.UriSource = new Uri(path);
         bmp.EndInit();

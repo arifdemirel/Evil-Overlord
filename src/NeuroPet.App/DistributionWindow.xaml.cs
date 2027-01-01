@@ -9,18 +9,34 @@ namespace NeuroPet.App;
 internal partial class DistributionWindow : Window
 {
     private readonly UpdateHost? _updates;
+    private readonly bool _firstRunExtras;
     private CancellationTokenSource? _import;
 
-    internal DistributionWindow(UpdateHost? updates)
+    internal DistributionWindow(UpdateHost? updates, bool firstRunExtras = false)
     {
         InitializeComponent();
+        MaxHeight = Math.Max(320, SystemParameters.WorkArea.Height - 24);
         _updates = updates;
-        if (updates != null)
+        _firstRunExtras = firstRunExtras;
+        if (firstRunExtras)
+        {
+            Heading.Text = "Add six more characters?";
+            Description.Text = "Your English asset pack is ready. You can add these pets for personal use or continue with the base pack.";
+            Description.Margin = new Thickness(0, 0, 0, 14);
+            DownloadAssets.Visibility = DropArea.Visibility = Visibility.Collapsed;
+            ExtraSection.Visibility = LaterHint.Visibility = Visibility.Visible;
+            ExtrasTitle.Text = "Optional characters";
+            ExtrasDescription.Text = "Broken Neuron, Neuroling, Evil Neuroling, Eviling Classic, Neuron Classic and Weuron Classic.\n\nDownload about 6 MB from the original NeuroPet release on GitHub or choose your own NeuroPet_lite.zip.";
+            GetCharacters.Background = Choose.Background;
+            GetCharacters.Foreground = System.Windows.Media.Brushes.White;
+        }
+        else if (updates != null)
         {
             Title = "Evil Pet updates";
             Heading.Text = "Updates and assets";
             Build.Text = "App version " + UpdateHost.Version;
             AppSection.Visibility = Visibility.Visible;
+            ExtraSection.Visibility = Visibility.Visible;
             Description.Text = "Install a trusted character or voice ZIP. Existing voice recordings are preserved when adding a voice-only pack. Songs, settings and memories stay in place.";
             updates.Changed += RefreshStatus;
         }
@@ -32,9 +48,9 @@ internal partial class DistributionWindow : Window
     private void RefreshStatus()
     {
         bool pending = AssetPack.Pending(AppContext.BaseDirectory);
-        DropArea.IsEnabled = _import == null && !pending;
+        ExtraSection.IsEnabled = DropArea.IsEnabled = _import == null && !pending;
         DownloadAssets.IsEnabled = _import == null && !pending;
-        Cancel.Content = _import == null && _updates != null ? "Close" : "Cancel";
+        Cancel.Content = _import != null ? "Cancel" : _firstRunExtras ? "Skip for now" : _updates != null ? "Close" : "Cancel";
         if (_updates == null) return;
         if (pending) Result.Text = "Assets ready. Restart Evil Pet to finish.";
         Automatic.IsChecked = _updates.Configured && _updates.Automatic;
@@ -85,6 +101,35 @@ internal partial class DistributionWindow : Window
 
     private async void DownloadPack(object sender, RoutedEventArgs args) => await InstallPack(null);
 
+    private string ExtrasNotice => _firstRunExtras
+        ? "The characters will be ready when setup finishes. Any previous artwork for these six sets will be backed up."
+        : "Existing versions of these six sets will be backed up and replaced at restart.";
+
+    private async void GetExtras(object sender, RoutedEventArgs args)
+    {
+        if (System.Windows.MessageBox.Show(this,
+            "Download six characters directly from Weiwei1129/NeuroPet on GitHub? Evil Pet requests the ZIP index, artwork and credits only (about 6 MB).\n\n" +
+            "Only continue if you have permission to use these files. " + ExtrasNotice,
+            "Get optional characters", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            == MessageBoxResult.Yes) await InstallPack(null, optional: true);
+    }
+
+    private async void PickExtras(object sender, RoutedEventArgs args)
+    {
+        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "NeuroPet ZIP (*.zip)|*.zip",
+            Title = "Choose the original NeuroPet_lite.zip" };
+        if (picker.ShowDialog(this) == true) await ImportExtras(picker.FileName);
+    }
+
+    private Task ImportExtras(string path)
+    {
+        if (System.Windows.MessageBox.Show(this,
+            "Import the six optional characters and their notices from this ZIP? " + ExtrasNotice,
+            "Import optional characters", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No)
+            != MessageBoxResult.Yes) return Task.CompletedTask;
+        return InstallPack(path, optional: true);
+    }
+
     private static string? Zip(DragEventArgs args) =>
         args.Data.GetData(System.Windows.DataFormats.FileDrop) is string[] { Length: 1 } files &&
         files[0].EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ? files[0] : null;
@@ -99,9 +144,19 @@ internal partial class DistributionWindow : Window
         if (Zip(args) is { } path) await Import(path);
     }
 
-    internal Task Import(string path) => InstallPack(path);
+    internal Task Import(string path) =>
+        Path.GetFileName(path).StartsWith("NeuroPet_lite", StringComparison.OrdinalIgnoreCase)
+            ? _updates != null ? ImportExtras(path) : ExplainBasePack()
+            : InstallPack(path);
 
-    internal async Task InstallPack(string? path, Addon.Part? source = null, System.Net.Http.HttpClient? client = null)
+    private Task ExplainBasePack()
+    {
+        Result.Text = "Install the English asset pack first. You can import six optional characters in the next step.";
+        return Task.CompletedTask;
+    }
+
+    internal async Task InstallPack(string? path, Addon.Part? source = null, System.Net.Http.HttpClient? client = null,
+        bool optional = false)
     {
         if (_import != null) return;
         using var cancel = _import = new();
@@ -113,6 +168,14 @@ internal partial class DistributionWindow : Window
         string? temporary = null;
         try
         {
+            if (optional)
+            {
+                Result.Text = path == null ? "Checking and downloading optional characters…" : "Checking the NeuroPet ZIP…";
+                bool staged = await Task.Run(() => UpstreamCharacters.Stage(AppContext.BaseDirectory, path,
+                    progress, cancel.Token, client), cancel.Token);
+                if (!staged) Result.Text = "All six optional characters are already installed.";
+                return;
+            }
             if (path == null)
             {
                 if (source == null && await Task.Run(() => CuratedAssets.IsCurrent(AppContext.BaseDirectory, cancel.Token), cancel.Token))
@@ -138,7 +201,12 @@ internal partial class DistributionWindow : Window
             }
             await Task.Run(() => AssetPack.Stage(AppContext.BaseDirectory, path, progress, cancel.Token));
         }
-        catch (OperationCanceledException) { Result.Text = "Installation cancelled. Your current files are unchanged."; }
+        catch (OperationCanceledException) { Result.Text = cancel.IsCancellationRequested ?
+            "Installation cancelled. Your current files are unchanged." : "The download timed out. Try again or choose a local ZIP."; }
+        catch (System.Net.Http.HttpRequestException) when (optional)
+        {
+            Result.Text = "Could not reach the original NeuroPet release on GitHub. Try again or choose a local ZIP.";
+        }
         catch (Exception error) { Result.Text = "Could not install this ZIP. " + error.Message; }
         finally
         {

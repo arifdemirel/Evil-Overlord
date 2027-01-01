@@ -26,6 +26,7 @@ public sealed class MoveAction : MAction
     public bool FaceCursorAfter { get; init; }
     internal bool UsePoseSpeed { get; init; }
     internal double MotionTime { get; private set; }
+    internal double PoseTime => Math.Max(0, Math.Ceiling(MotionTime * 25 - 1e-8) - 1) / 25;
 
     public override bool HasNext(double dt) => !_arrived && !LostGround;
 

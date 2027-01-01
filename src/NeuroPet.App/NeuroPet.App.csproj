@@ -7,6 +7,9 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- WPF owns startup. The tray uses WinForms but there is no WinForms application bootstrap. -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
     <ApplicationIcon Condition="'$(AppOnly)' != 'true' and Exists('..\..\assets\NeuroPet\ui\pet.ico')">..\..\assets\NeuroPet\ui\pet.ico</ApplicationIcon>
     <UseWindowsForms>true</UseWindowsForms>
   </PropertyGroup>
@@ -14,6 +17,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NeuroPet.ParitySmoke" />
     <EmbeddedResource Include="curated-assets-manifest.tsv" LogicalName="EvilPet.CuratedAssets.tsv" />
+    <EmbeddedResource Include="optional-characters.tsv" LogicalName="EvilPet.OptionalCharacters.tsv" />
     <AssemblyMetadata Include="UpdateRepository" Value="$(UpdateRepository)" />
     <AssemblyMetadata Include="UpdatePublicKey" Value="$(UpdatePublicKey)" />
     <ProjectReference Include="..\NeuroPet.Core\NeuroPet.Core.csproj" />
@@ -22,12 +26,16 @@
 
   <ItemGroup Condition="'$(NativeOnly)' == 'true' and '$(AppOnly)' != 'true' and Exists('..\..\assets\NeuroPet')">
     <None Condition="Exists('..\..\original_neuro_pet_repo\LICENSE')" Include="..\..\original_neuro_pet_repo\LICENSE" Link="assets\NeuroPet\LICENSES\NeuroPet-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\original_neuro_pet_repo\授權與來源.md" Link="assets\NeuroPet\LICENSES\NeuroPet-Credits.md" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\NeuroPet\img\**\*" LinkBase="assets\NeuroPet\img" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\NeuroPet\ui\**\*" LinkBase="assets\NeuroPet\ui" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\NeuroPet\LICENSES\**\*" LinkBase="assets\NeuroPet\LICENSES" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\NeuroPet\songs\**\*" LinkBase="assets\NeuroPet\songs" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="..\..\assets\NeuroPet\tts\*.py" LinkBase="assets\NeuroPet\tts" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\notices\NeuroPet-Credits.md" Link="assets\NeuroPet\LICENSES\NeuroPet-Credits.md" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\img\**\*" Exclude="..\..\assets\NeuroPet\img\Vedaling\**\*" LinkBase="assets\NeuroPet\img" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Keep optional art available to the local test build only. -->
+    <None Update="..\..\assets\NeuroPet\img\* Classic\**\*;..\..\assets\NeuroPet\img\*Neuroling\**\*;..\..\assets\NeuroPet\img\Broken Neuron\**\*" CopyToPublishDirectory="Never" />
+    <None Include="..\..\assets\NeuroPet\ui\**\*" Exclude="..\..\assets\NeuroPet\ui\**\*.txt" LinkBase="assets\NeuroPet\ui" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\LICENSES\*_LICENSE_*.txt;..\..\assets\NeuroPet\LICENSES\art_CC-BY-NC-SA-4.0.txt;..\..\assets\NeuroPet\LICENSES\NeoTTS_NOTICE.txt" LinkBase="assets\NeuroPet\LICENSES" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\assets\NeuroPet\LICENSES\Neurolings\**\*" LinkBase="assets\NeuroPet\LICENSES\Neurolings" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
+    <None Include="..\..\assets\NeuroPet\songs\**\*" Exclude="..\..\assets\NeuroPet\songs\**\*.txt" LinkBase="assets\NeuroPet\songs" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\notices\web-mascot_NOTICE.txt;..\..\notices\UI-attribution.txt" LinkBase="assets\NeuroPet\LICENSES" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\notices\Songs-credits.txt;..\..\assets\English\Song-help.txt" LinkBase="assets\NeuroPet\songs" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\assets\NeuroPet\voice\en\**\*" LinkBase="assets\NeuroPet\voice\en" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\assets\NeuroPet\source\resources\heads.tsv;..\..\assets\NeuroPet\source\resources\wear.tsv;..\..\assets\NeuroPet\source\resources\parts.tsv" LinkBase="assets\NeuroPet\source\resources" CopyToOutputDirectory="PreserveNewest" />
     <None Condition="Exists('..\..\assets\English\neuro_lines.txt')" Include="..\..\assets\English\neuro_lines.txt" LinkBase="assets\NeuroPet\conf" CopyToOutputDirectory="PreserveNewest" />

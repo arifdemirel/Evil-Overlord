@@ -10,14 +10,20 @@ public sealed class ThrowCollisions
     public static Rect Hitbox(Point feet, double width, double height)
     {
         if (!double.IsFinite(width) || !double.IsFinite(height) || width <= 0 || height <= 0) return Rect.Empty;
-        return new Rect(feet.X - .2 * width, feet.Y - .75 * height, Math.Max(1, .4 * width), Math.Max(1, .7 * height));
+        // Java derives a whole-pixel body from the rendered sprite rectangle.
+        int w = (int)Math.Round(width), h = (int)Math.Round(height);
+        return new Rect(Math.Round(feet.X) - w / 2 + (int)(w * .30), Math.Round(feet.Y) - h + (int)(h * .25),
+            Math.Max(1, (int)(w * .40)), Math.Max(1, (int)(h * .70)));
     }
 
     // Java expresses velocities per 40 ms step. FallAction uses pixels per second.
     public bool TryHit(Mascot from, Rect source, Mascot to, Rect target, long now)
     {
         if (from == to || from.WorkArea != to.WorkArea || from.ThrowFlight is not { Generation: 0 or 1 } flight ||
-            !source.IntersectsWith(target) || !to.CanReceiveKnock) return false;
+            !to.CanReceiveKnock) return false;
+        // Rectangle.intersects requires positive area. WPF accepts shared edges.
+        var overlap = Rect.Intersect(source, target);
+        if (overlap.IsEmpty || overlap.Width <= 0 || overlap.Height <= 0) return false;
         Vector velocity = flight.Velocity / 25;
         double speed = velocity.Length;
         if (!double.IsFinite(speed) || speed < 7) return false;

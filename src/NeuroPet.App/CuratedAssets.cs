@@ -8,9 +8,9 @@ internal static class CuratedAssets
 {
     // Pinned independently of the release's mutable metadata. A future pack
     // needs a new app release with its reviewed digest and size.
-    internal static readonly Addon.Part Part = new("ASSETS", "EvilPet-Assets.zip", 118374296,
-        "B2512203320044EDD450ACEC8E6EA207B344C13BE7ACAA40480915E984C23696",
-        "https://github.com/arifdemirel/Evil-Overlord/releases/download/v2027.1.5/EvilPet-Assets.zip");
+    internal static readonly Addon.Part Part = new("ASSETS", "EvilPet-Assets.zip", 119809729,
+        "500A6691047D0341E7C6F56A642736CB74BC6B96ADD7E9FCDB984929EFF1943F",
+        "https://github.com/arifdemirel/Evil-Overlord/releases/download/v2027.1.13/EvilPet-Assets.zip");
 
     // Compare the installed files, rather than an installation marker, so this
     // also recognizes packs installed by earlier versions or by ZIP import.

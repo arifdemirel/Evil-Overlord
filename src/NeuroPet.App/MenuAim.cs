@@ -14,12 +14,44 @@ internal sealed class MenuAim
 {
     private readonly MenuItem _header;
     private readonly HwndSource _source;
-    private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromMilliseconds(300) };
+    private readonly DispatcherTimer _rest = new() { Interval = TimeSpan.FromMilliseconds(110) };
     private Point? _previous;
     private bool _holding;
 
     internal static void Attach(ContextMenu menu)
     {
+        // One pending row for the whole popup tree. Moving within a row
+        // does not restart its delay. Crossing a row cancels that request.
+        var hover = new DispatcherTimer(DispatcherPriority.Input, menu.Dispatcher);
+        MenuItem? pending = null;
+        void Cancel()
+        {
+            hover.Stop();
+            pending = null;
+        }
+        hover.Tick += (_, _) =>
+        {
+            var row = pending;
+            Cancel();
+            if (menu.IsOpen && row is { IsMouseOver: true, IsVisible: true, IsEnabled: true, HasItems: true, IsSubmenuOpen: false })
+                row.SetCurrentValue(MenuItem.IsSubmenuOpenProperty, true);
+        };
+        menu.AddHandler(System.Windows.Input.Mouse.MouseMoveEvent, new System.Windows.Input.MouseEventHandler((_, e) =>
+        {
+            var row = e.OriginalSource is DependencyObject origin
+                ? ItemsControl.ContainerFromElement(null, origin) as MenuItem : null;
+            if (row == pending) return;
+            Cancel();
+            const int delay = 95;
+            if (SystemParameters.MenuShowDelay <= delay ||
+                row is not { HasItems: true, IsEnabled: true, IsSubmenuOpen: false }) return;
+            pending = row;
+            hover.Interval = TimeSpan.FromMilliseconds(delay);
+            hover.Start();
+        }), true);
+        menu.Closed += (_, _) => Cancel();
+        menu.PreviewMouseDown += (_, _) => Cancel();
+        menu.PreviewKeyDown += (_, _) => Cancel();
         menu.AddHandler(MenuItem.SubmenuOpenedEvent, new RoutedEventHandler((sender, e) =>
         {
             if (e.OriginalSource is MenuItem { IsSubmenuOpen: true } item &&
@@ -97,7 +129,7 @@ internal sealed class MenuAim
     {
         if (sub.IsEmpty || sub.Contains(p) || sub.Contains(from)) return false;
         bool right = sub.Left >= from.X;
-        if (right ? p.X < from.X - 2 : p.X > from.X + 2) return false;
+        if (right ? p.X <= from.X : p.X >= from.X) return false;
         double edge = right ? sub.Left : sub.Right, apex = from.X + (right ? -6 : 6);
         double fraction = (p.X - apex) / (edge - apex);
         return fraction is >= 0 and <= 1 &&

@@ -1,13 +1,11 @@
 using System.Windows.Controls;
 using NeuroPet.Core;
 using Size = System.Windows.Size;
-using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
-using NeuroPet.Core.Image;
-using Color = System.Windows.Media.Color;
+using System.Windows.Media.Imaging;
 using Point = System.Windows.Point;
 
 namespace NeuroPet.App;
@@ -77,6 +75,8 @@ internal sealed class StageWindow : Window
         Topmost = true;
         IsHitTestVisible = false;
         _art = new StageArt(pack, evil);
+        IsVisibleChanged += (_, _) => { if (!IsVisible) _art.StopLights(); };
+        Closed += (_, _) => _art.StopLights();
         _lines.Children.Add(_back);
         _lines.Children.Add(_front);
         Content = new Grid { Children = { _art, new Canvas { Children = { _lines } } } };
@@ -91,14 +91,27 @@ internal sealed class StageWindow : Window
         if ((GetWindowLong(h, style) & transparent) == 0) throw new InvalidOperationException("Click-through unavailable.");
     }
 
+    internal static Rect StageBounds(Rect area, Point feet, bool lights)
+    {
+        double width = Math.Min(lights ? 850 : 640, area.Width);
+        double left = Math.Clamp(feet.X - width / 2, area.Left, Math.Max(area.Left, area.Right - width));
+        return new Rect(left, area.Top, width, Math.Clamp(feet.Y - area.Top, 1, area.Height));
+    }
+
     public void Present(Rect area, Point feet, double scale, double beat, bool lights, StageWords words,
         bool fixtures = true, bool moving = true, bool loud = false, bool singing = true, StagePyrotechnics pyro = default)
     {
-        Width = Math.Min(640, area.Width);
-        Height = Math.Clamp(feet.Y - area.Top, 1, area.Height);
-        Top = area.Top;
-        Left = Math.Clamp(feet.X - Width / 2, area.Left, Math.Max(area.Left, area.Right - Width));
-        _art.Update(feet.X - Left, scale, beat, lights, fixtures, moving, loud, singing, pyro);
+        var bounds = StageBounds(area, feet, lights);
+        Width = bounds.Width;
+        // The Java pool continues eight pixels below the feet. Keep the floor
+        // and caption origins fixed while allowing room for the tail of the glow.
+        double below = lights ? StageBeam.BelowFloor : 0;
+        Height = bounds.Height + below;
+        _art.Height = bounds.Height;
+        _art.VerticalAlignment = VerticalAlignment.Top;
+        Top = bounds.Top;
+        Left = bounds.Left;
+        _art.Update(feet.X - Left, scale, beat, lights, fixtures, moving, loud, singing, pyro, Environment.TickCount64);
         _front.Update(words, false);
         _back.Update(words, true);
         if (words.Front != null || words.Back != null)
@@ -108,9 +121,9 @@ internal sealed class StageWindow : Window
             double w = Math.Max(_front.DesiredSize.Width, _back.DesiredSize.Width);
             double h = _front.DesiredSize.Height + _back.DesiredSize.Height;
             double x = Math.Clamp(feet.X - Left - w / 2, 0, Math.Max(0, Width - w));
-            double y = Math.Clamp(184 * scale + words.Settings.BubbleGap, 0, Math.Max(0, Height - h));
+            double y = Math.Clamp(184 * scale + words.Settings.BubbleGap, 0, Math.Max(0, bounds.Height - h));
             Canvas.SetLeft(_lines, x);
-            Canvas.SetBottom(_lines, y);
+            Canvas.SetBottom(_lines, y + below);
         }
         // Other topmost windows can separate the singer from its lights mid-song.
         long now = Environment.TickCount64;
@@ -122,28 +135,41 @@ internal sealed class StageWindow : Window
             0, 0, 0, 0, noMoveSizeOrActivate);
     }
 
-    private sealed class StageArt : FrameworkElement
+    internal sealed class StageArt : FrameworkElement
     {
-        private readonly ImagePair[] _parts;
-        private readonly Color[] _tints;
+        private readonly StageFixture _fixture;
+        private readonly BitmapSource?[] _bodies = new BitmapSource?[2];
+        private readonly StagePicture?[] _pending = new StagePicture?[2];
+        private readonly (StageBeam Beam, BitmapSource? Image)[] _last = new (StageBeam, BitmapSource?)[2];
+        private readonly double[] _level = new double[2];
+        private readonly Func<StagePicture, BitmapSource?> _resolve;
+        private long _entrance, _now;
         private double _center, _scale, _beat;
         private bool _lights, _fixtures, _moving, _loud, _singing;
         private readonly bool _evil;
         private StagePyrotechnics _pyro;
 
-        public StageArt(string root, bool evil)
+        public StageArt(string root, bool evil, Func<StagePicture, BitmapSource?>? resolve = null)
         {
+            _resolve = resolve ?? BeamCache.Get;
             _evil = evil;
-            string prefix = evil ? "lamp_e_" : "lamp_n_";
-            _parts = new[] { "back", "head", "front" }.Select(part => ImagePair.Shared(
-                Path.Combine(root, "ui", prefix + part + ".png"), null)).ToArray();
-            foreach (var part in _parts) part.ReadyFrame(false);
-            _tints = evil ? [Color.FromRgb(255, 38, 48), Color.FromRgb(206, 16, 52)]
-                : [Color.FromRgb(255, 92, 158), Color.FromRgb(255, 158, 214)];
+            _fixture = new StageFixture(root, evil);
+        }
+
+        public void StopLights()
+        {
+            if (!_lights) return;
+            _lights = false;
+            Array.Clear(_last);
+            Array.Clear(_bodies);
+            Array.Clear(_pending);
+            Array.Clear(_level);
+            BeamCache.Detach();
+            InvalidateVisual();
         }
 
         public void Update(double center, double scale, double beat, bool lights,
-            bool fixtures, bool moving, bool loud, bool singing, StagePyrotechnics pyro)
+            bool fixtures, bool moving, bool loud, bool singing, StagePyrotechnics pyro, long now)
         {
             if (!_evil) pyro = default;
             if (!lights && !_lights && !pyro.Active && !_pyro.Active && _scale == scale && _center == center) return;
@@ -155,7 +181,14 @@ internal sealed class StageWindow : Window
             _center = center;
             _scale = scale;
             _beat = beat;
-            _lights = lights;
+            _now = now;
+            if (!lights) StopLights();
+            else if (!_lights)
+            {
+                BeamCache.Attach();
+                _entrance = now;
+                _lights = true;
+            }
             InvalidateVisual();
         }
 
@@ -163,50 +196,55 @@ internal sealed class StageWindow : Window
         {
             if (_lights && ActualHeight > 280 && ActualWidth >= 200)
             {
-                Lamp(dc, -1);
-                Lamp(dc, 1);
+                dc.PushClip(new RectangleGeometry(new Rect(0, 0, ActualWidth, ActualHeight + StageBeam.BelowFloor)));
+                // Java lowers the fixtures by 0.055 per 40 ms tick and enables
+                // the beams once the descent is 95% complete.
+                double seen = Math.Min(1, .055 * (1 + (_now - _entrance) / 40));
+                int offset = (int)Math.Floor(.5 - 200 * Math.Pow(1 - seen, 3));
+                Lamp(dc, 0, offset, seen > .95);
+                Lamp(dc, 1, offset, seen > .95);
+                for (int i = 0; i < 2; i++)
+                {
+                    var (beam, image) = _last[i];
+                    if (image == null || seen <= .95) continue;
+                    dc.PushOpacity(Math.Floor(_level[i] * 255 + .5) / 255);
+                    dc.DrawImage(image, beam.Bounds);
+                    dc.Pop();
+                }
+                dc.Pop();
             }
             StagePyroRenderer.Draw(dc, ActualWidth, ActualHeight, _center, _scale, _pyro);
         }
 
-        private void Lamp(DrawingContext dc, int side)
+        private void Lamp(DrawingContext dc, int index, int offset, bool lit)
         {
-            // Pivot and glass center in the supplied 202 x 348 art, as in Lights.java.
-            const double px = 121.2, py = 198.84, gx = 89.6, gy = 263.84;
-            double x = Math.Clamp(_center + side * 195, 66, ActualWidth - 66);
-            int index = side < 0 ? 0 : 1;
             var cue = StageLighting.At(_beat, index, _loud, _singing, _moving);
-            var tint = _tints[index];
-            double target = Math.Clamp(_center + side * cue.Travel, 0, ActualWidth);
-            double angle = Math.Clamp(Math.Atan2(ActualHeight - py / 2, side * (target - x)) - Math.Atan2(gy - py, gx - px), -.75, .75);
-            var rotate = new RotateTransform(angle * 180 / Math.PI, px, py);
-            var glass = rotate.Transform(new Point(gx, gy));
-            double sx = side * .5 * (1 - .05 * cue.Kick), sy = .5 * (1 + .07 * cue.Kick);
-            var tip = new Point(x + sx * (glass.X - px), glass.Y * sy);
-            var beam = new StreamGeometry();
-            using (var path = beam.Open())
+            if (lit) _level[index] = Math.Clamp(cue.Level, _level[index] - .16, _level[index] + .5);
+            var key = StageBeam.Place((int)ActualWidth, (int)ActualHeight, (int)Math.Round(_center),
+                index, cue.Travel, !_fixtures, _evil);
+            bool Fits(StageBeam other) => other.Floor == key.Floor && other.Lamp == key.Lamp && other.Bare == key.Bare;
+            if (!Fits(_last[index].Beam))
             {
-                path.BeginFigure(tip, true, true);
-                path.LineTo(new Point(target - 84 * _scale, ActualHeight - 6), false, false);
-                path.LineTo(new Point(target + 84 * _scale, ActualHeight - 6), false, false);
+                _last[index] = default;
+                _bodies[index] = null;
             }
-            var color = Color.FromArgb((byte)(80 * cue.Level), tint.R, tint.G, tint.B);
-            dc.DrawGeometry(new LinearGradientBrush(Color.FromArgb((byte)(79 * cue.Level), 255, 244, 227), color, 90), null, beam);
-            dc.DrawEllipse(new SolidColorBrush(color), null, new Point(target, ActualHeight - 8), 84 * _scale, 9);
-            if (!_fixtures || _parts[0].ReadyFrame(false) is not { } back ||
-                _parts[1].ReadyFrame(false) is not { } head || _parts[2].ReadyFrame(false) is not { } front) return;
-            dc.PushTransform(new TranslateTransform(x, 0));
-            dc.PushTransform(new ScaleTransform(sx, sy));
-            dc.PushTransform(new TranslateTransform(-px, 0));
-            var bounds = new Rect(0, 0, 202, 348);
-            dc.DrawImage(back.Source, bounds);
-            dc.PushTransform(rotate);
-            dc.DrawImage(head.Source, bounds);
-            dc.Pop();
-            dc.DrawImage(front.Source, bounds);
-            dc.Pop(); dc.Pop(); dc.Pop();
-            dc.DrawEllipse(new RadialGradientBrush(Color.FromArgb((byte)(235 * cue.Level), 255, 248, 235),
-                Colors.Transparent), null, tip, 20 + 14 * cue.Kick, 20 + 14 * cue.Kick);
+            bool PresentPose(StagePicture pose)
+            {
+                var shaft = _resolve(new StagePicture(pose.Beam));
+                var body = _fixtures ? _resolve(pose) : null;
+                if (shaft == null || (_fixtures && body == null)) return false;
+                _last[index] = (pose.Beam, shaft);
+                _bodies[index] = body;
+                return true;
+            }
+            // A sweep can change on every tick. Consume the last requested pair
+            // when the current one is cold instead of skipping every new angle.
+            var next = new StagePicture(key, _fixture, cue.Kick);
+            if (PresentPose(next)) _pending[index] = null;
+            else if (_pending[index] is not { } pending || !Fits(pending.Beam) || PresentPose(pending))
+                _pending[index] = next;
+            if (_fixtures && _bodies[index] is { } lamp)
+                dc.DrawImage(lamp, new Rect(key.Lamp - StageFixture.Width / 2, offset, StageFixture.Width, StageFixture.Height));
         }
     }
 }

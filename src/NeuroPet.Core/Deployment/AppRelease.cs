@@ -33,6 +33,8 @@ public sealed class AppRelease
     private readonly Version _current;
     private readonly HttpClient _client;
     private readonly string _pending;
+    private readonly bool _standalone;
+    private static readonly string[] StandaloneFiles = ["NeuroPet.App.dll", "NeuroPet.Core.dll"];
 
     public static bool ValidRepository(string value) => value.Length <= 140 &&
         Regex.IsMatch(value, @"\A[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}\z");
@@ -45,15 +47,19 @@ public sealed class AppRelease
         return version;
     }
 
-    public AppRelease(string repository, string publicKey, string current, string app, HttpClient client)
+    public AppRelease(string repository, string publicKey, string current, string app, HttpClient client, bool standalone = false)
     {
         if (!ValidRepository(repository)) throw new ArgumentException("Invalid GitHub repository.");
         _repository = repository;
         _publicKey = Convert.FromBase64String(publicKey);
         _current = ParseVersion(current);
         _client = client;
-        _pending = Path.GetFullPath(Path.Combine(app, "..", ".native-update"));
+        _standalone = standalone;
+        _pending = UpdateDirectory(app, standalone);
     }
+
+    public static string UpdateDirectory(string app, bool standalone) =>
+        Path.GetFullPath(Path.Combine(app, standalone ? "." : "..", ".native-update"));
 
     private async Task<byte[]> Fetch(string route, int limit, CancellationToken token)
     {
@@ -111,11 +117,25 @@ public sealed class AppRelease
         return release.Version;
     }
 
-    public bool Pending => File.Exists(Path.Combine(_pending, "ready.txt"));
+    public bool Pending => File.Exists(Path.Combine(_pending, "ready.txt")) ||
+        File.Exists(Path.Combine(_pending, "transaction.txt")) || File.Exists(Path.Combine(_pending, "startup.txt"));
+
+    // The installed host and .NET runtime belong to Inno Setup. A portable
+    // release can supply the application logic while this dependency set matches.
+    private static void CheckStandaloneTarget(string folder, string version)
+    {
+        using var deps = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(folder, "NeuroPet.App.deps.json")));
+        var root = deps.RootElement;
+        if (root.GetProperty("runtimeTarget").GetProperty("name").GetString() != ".NETCoreApp,Version=v10.0/win-x64" ||
+            !root.GetProperty("libraries").EnumerateObject().Select(p => p.Name).ToHashSet(StringComparer.Ordinal)
+                .SetEquals(["NeuroPet.App/" + version, "NeuroPet.Core/" + version]))
+            throw new InvalidDataException("This version requires a new standalone installer.");
+    }
 
     private void Stage(byte[] bytes, string version, CancellationToken token)
     {
-        Directory.CreateDirectory(_pending);
+        if (Directory.CreateDirectory(_pending).Attributes.HasFlag(FileAttributes.ReparsePoint))
+            throw new IOException("Unexpected update folder link.");
         using var gate = File.Open(Path.Combine(_pending, "update.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
         if (Pending || File.Exists(Path.Combine(_pending, "transaction.txt"))) throw new IOException("An update is already pending.");
         string temp = Path.Combine(_pending, "download-" + Guid.NewGuid().ToString("N"));
@@ -147,10 +167,15 @@ public sealed class AppRelease
                 file.Position = 0;
                 hashes[name] = Convert.ToHexString(SHA256.HashData(file));
             }
+            if (_standalone)
+            {
+                CheckStandaloneTarget(temp, version);
+                hashes = StandaloneFiles.ToDictionary(name => name, name => hashes[name]);
+            }
             File.WriteAllText(Path.Combine(temp, "sha256.json"), JsonSerializer.Serialize(hashes));
             File.WriteAllText(Path.Combine(temp, "ready.txt"), version);
             token.ThrowIfCancellationRequested();
-            foreach (var name in Files.Concat(["sha256.json", "ready.txt"]))
+            foreach (var name in hashes.Keys.Concat(["sha256.json", "ready.txt"]))
                 File.Move(Path.Combine(temp, name), Path.Combine(_pending, name), overwrite: true);
         }
         finally { Directory.Delete(temp, true); }

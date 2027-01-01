@@ -48,7 +48,6 @@ internal partial record Addon(string Name, string Folder, string Executable, str
         else if (this == Voice)
         {
             string service = Path.Combine(AppContext.BaseDirectory, "voice-server", "server.py");
-            if (!File.Exists(service)) service = Path.Combine(Pack, "tts", "server.py");
             args = ["-I", "-u", "-B", service, "--port", "18601",
                 "--parent", Environment.ProcessId.ToString(), "--idle", Services.IdleMinutes.ToString()];
 

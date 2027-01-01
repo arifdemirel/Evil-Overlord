@@ -11,7 +11,7 @@ public sealed record PetAddress(string Target, string Text)
         ["evil"] = "Eviling", ["evil neuro"] = "Eviling", ["evil-sama"] = "Eviling", ["evil neuro-sama"] = "Eviling",
         ["eviling"] = "Eviling", ["neuro"] = "Neuron", ["neuro-sama"] = "Neuron", ["neuron"] = "Neuron",
         ["tutel"] = "Tuteling", ["turtle"] = "Tuteling", ["tuteling"] = "Tuteling", ["vedal"] = "Tuteling",
-        ["weuron"] = "Weuron", ["vedaling"] = "Vedaling", ["neuroling"] = "Neuroling",
+        ["weuron"] = "Weuron", ["neuroling"] = "Neuroling",
         ["evil neuroling"] = "Evil Neuroling", ["broken neuron"] = "Broken Neuron",
         ["evil classic"] = "Eviling Classic", ["eviling classic"] = "Eviling Classic",
         ["neuro classic"] = "Neuron Classic", ["neuron classic"] = "Neuron Classic", ["weuron classic"] = "Weuron Classic",

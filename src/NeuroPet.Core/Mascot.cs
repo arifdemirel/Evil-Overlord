@@ -723,6 +723,8 @@ public sealed class Mascot : IGround
 
     public void PrepareCurrentAction() => DisplayFrames()?.WarmOnce();
 
+    public Point? SharedPoseAnchor(ImagePair pair) => DisplayFrames()?.SharedAnchor(pair);
+
     public ImagePair? CurrentFramePair()
     {
         if (_grip is { } grip && grip.Action == _action && grip.Hand.Down) return grip.Frames.Frames[0];
@@ -772,14 +774,16 @@ public sealed class Mascot : IGround
             StageAction stage => stage.LegTime,
             LonelyAction dancer => dancer.LegTime,
             CursorChaseAction chase => chase.PhaseTime,
-            MoveAction { UsePoseSpeed: true } move => move.MotionTime,
+            // The position at the end of a movement tick belongs to the
+            // pose that supplied that displacement.
+            MoveAction { UsePoseSpeed: true } move => move.PoseTime,
             PartnerAction { Recovery: { } landing } => landing.PoseTime,
             PartnerAction { InFlight: true } airborne => airborne.PhaseTime,
             PartnerAction partner => partner.PhaseTime * Speed,
             MealAction meal => meal.FrameTime,
             BorderAction border => border.PhaseTime,
             TossAction toss => toss.PhaseTime,
-            SurfaceRoutine { Current: MoveAction step } => step.MotionTime,
+            SurfaceRoutine { Current: MoveAction step } => step.PoseTime,
             SurfaceRoutine routine => (routine.Current?.Elapsed ?? 0) * Speed,
             SkitAction skit => Math.Min(skit.PhaseTime, skit.Frames.Seconds - 1e-8),
             SequenceAction { Current: PackFall or LaunchPose } motion => motion.Current!.Elapsed,
@@ -804,7 +808,13 @@ public sealed class Mascot : IGround
         if ((_action is StayAction or DanceAction or PatAction or SurfaceRoutine { Grounded: true } || IsAsleep || IsYawning) &&
             !IsOnGround(Anchor)) ReleaseDrag();
         if (ActingTogether && !IsOnGround(Anchor)) return; // Pair owner restarts the broken approach.
-        if (_action.HasNext(dt)) _action.Tick(dt, this, this);
+        if (_action.HasNext(dt))
+        {
+            _action.Tick(dt, this, this);
+            // Release on the duration boundary. Waiting for the following tick
+            // would wrap a completed non-looping pose back to its first image.
+            if (ActingTogether && !_action.HasNext(0)) LeaveSharedPose();
+        }
         else if (ActingTogether) LeaveSharedPose();
         else if (GoingToSleep)
         {
@@ -1022,10 +1032,10 @@ public sealed class Mascot : IGround
                 _action = new MoveAction(_frames["crawl"], x, 42) { UsePoseSpeed = true };
                 break;
             case "RunAlongWorkAreaFloor": case "RunAlongIECeiling":
-                _action = new MoveAction(_frames["approach"], x, 185) { UsePoseSpeed = true };
+                TravelTo(x, true);
                 break;
             case "WalkAlongWorkAreaFloor": case "WalkAlongIECeiling":
-                _action = new MoveAction(_frames["walk"], x) { UsePoseSpeed = true };
+                TravelTo(x, false);
                 break;
             case "LieDown": _action = new StayAction(_frames["lie"], duration); break;
 
@@ -1038,6 +1048,9 @@ public sealed class Mascot : IGround
 
     public bool HasHug => _frames["hug"]?.ActionName == "HugAction";
     public void Hug() => Perform("hug");
+    internal void TravelTo(double x, bool run) =>
+        _action = new MoveAction(_frames[run ? "approach" : "walk"], x, run ? 185 : 70) { UsePoseSpeed = true };
+
     public void Yawn() { _yawn = _action = new PerformAction(_frames["yawn"] ?? _frames["stay"], 3); _action.Start(); }
     private char _pose;
     private MAction? _photoAction;

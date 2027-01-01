@@ -12,7 +12,7 @@ public sealed class Wardrobe
 {
     private record Placement(double X, double Y, double Degrees, double NeckX, double NeckY);
     private readonly Dictionary<string, Placement> _placements = new();
-    private readonly Dictionary<string, MascotImage> _art = new();
+    private readonly Dictionary<string, MascotImage?> _art = new();
     private readonly string _directory;
     public static readonly string[] Choices = { "auto", "none", "santa", "nightcap", "party", "scarf", "lunar", "beanie", "pumpkin", "heart" };
 
@@ -100,9 +100,11 @@ public sealed class Wardrobe
                 if (!_art.TryGetValue(item, out var art))
                 {
                     string file = Path.Combine(_directory, item + ".png");
-                    if (!File.Exists(file)) continue;
-                    _art[item] = art = new ImagePair(file, null).Get(false);
+                    // The pack is fixed for the lifetime of this wardrobe.
+                    // A missing holiday hat must not hit disk on every pose.
+                    _art[item] = art = File.Exists(file) ? new ImagePair(file, null).Get(false) : null;
                 }
+                if (art == null) continue;
                 double size = turtle ? 0.56 : 1;
                 draw.PushTransform(new TranslateTransform(h.X, h.Y));
                 draw.PushTransform(new RotateTransform(h.Degrees));

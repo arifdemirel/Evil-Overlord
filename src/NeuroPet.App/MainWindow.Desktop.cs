@@ -17,6 +17,8 @@ public partial class MainWindow
     private string? _lastOutfit, _lastGuestOutfit, _lastRiderPose, _lastRiderOutfit;
     private bool _lastUmbrella;
     private ImagePair? _lastPair;
+    private Task? _waitingForSprite;
+    private ImagePair? _requestedSprite;
     private string _automatic = "none";
     private DateTime _nextHolidayCheck;
     private string SelectedAccessory => _settings.Accessory == "auto"
@@ -60,14 +62,45 @@ public partial class MainWindow
         }
     }
 
-    private void RenderSprite(ImagePair pair)
+    // Repaint a cold pose when the shared decode or filter finishes. Waiting
+    // for the next animation tick can cost the pose its entire 40 ms lifetime.
+    // Only the UI thread changes the request. Never advance the simulation here.
+    private void RefreshWhenReady(ImagePair pair, Task? pending)
+    {
+        // Hiding and riding apply their own clipping and offsets after rendering.
+        if (pending != null && (!IsVisible || _hiding != null || _mount != null)) pending = null;
+        _requestedSprite = pending != null ? pair : null;
+        if (_waitingForSprite == pending) return;
+        _waitingForSprite = pending;
+        if (pending == null) return;
+        _ = pending.ContinueWith(completed =>
+        {
+            if (Dispatcher.HasShutdownStarted) return;
+            Dispatcher.InvokeAsync(() =>
+            {
+                if (_waitingForSprite != completed) return;
+                _waitingForSprite = null;
+                var current = _requestedSprite;
+                _requestedSprite = null;
+                if (current != null && completed.IsCompletedSuccessfully && IsVisible && !Resting &&
+                    !_originalRunning && _sceneHost == null && _mount == null && _hiding == null)
+                    RenderSprite(current);
+            }, System.Windows.Threading.DispatcherPriority.Background);
+        }, TaskScheduler.Default);
+    }
+
+    internal void RenderSprite(ImagePair pair)
     {
         if (DateTime.Now >= _nextHolidayCheck)
         {
             _automatic = PetEvents.IsBirthday(Primary._settings.Birthday, DateOnly.FromDateTime(DateTime.Today)) ? "party" : Wardrobe.Automatic(DateTime.Now, false);
             _nextHolidayCheck = DateTime.Now.AddMinutes(1);
         }
-        if (pair.ReadyFrame(_mascot.LookRight) is not { } image) return;
+        if (pair.ReadyFrame(_mascot.LookRight, out var decode) is not { } image)
+        {
+            RefreshWhenReady(pair, decode);
+            return;
+        }
         string item = SelectedAccessory;
         var shared = Primary._settings;
         var forecast = Primary._weather;
@@ -90,7 +123,7 @@ public partial class MainWindow
                 umbrella = false;
                 riderPose = pose.Name;
                 riderItem = _rider.SelectedAccessory;
-                Rider.Source = SpriteFilter.Resolve(mount.Source, _settings.HqxScaling, _scale);
+                Rider.Source = SpriteFilter.Resolve(mount.Source, _settings.HqxScaling, _scale, _settings.SmoothScaling);
                 Rider.Width = mount.Width * _scale;
                 Rider.Height = mount.Height * _scale;
                 double seat = prefix switch { "e" => 97, "w" => 123, _ => 99 };
@@ -99,7 +132,8 @@ public partial class MainWindow
             }
         }
         if (riderPose == null) Rider.Source = null;
-        var pixels = SpriteFilter.Resolve(image.Source, _settings.HqxScaling, _scale);
+        var pixels = SpriteFilter.Resolve(image.Source, _settings.HqxScaling, _scale, _settings.SmoothScaling, out var filter);
+        RefreshWhenReady(pair, filter);
         if (_lastPair != pair || _lastUmbrella != umbrella || _lastOutfit != item || _lastGuestOutfit != guestItem ||
             _lastRiderPose != riderPose || _lastRiderOutfit != riderItem || !ReferenceEquals(PetImage.Source, pixels))
         {
@@ -127,9 +161,10 @@ public partial class MainWindow
             Canvas.SetTop(Parasol, b.Y * _scale);
             art.Union(b);
         }
-        double w = image.Width * _scale, h = image.Height * _scale;
-        PetImage.Width = Sprite.Width = w;
-        PetImage.Height = Sprite.Height = h;
+        // Match Java Math.round for odd-sized sprites at fractional zoom.
+        double w = Math.Floor(image.Width * _scale + .5), h = Math.Floor(image.Height * _scale + .5);
+        if (Sprite.Width != w) PetImage.Width = Sprite.Width = w;
+        if (Sprite.Height != h) PetImage.Height = Sprite.Height = h;
         PlaceTreat(w, h);
         if (Outfit.Source != null)
         {
@@ -146,7 +181,8 @@ public partial class MainWindow
             sway.Children.Add(new RotateTransform(8 * Math.Sin(Environment.TickCount64 / 240d)));
             Sprite.RenderTransform = sway;
         }
-        else Sprite.RenderTransform = mirror ? Flip : null;
+        else if (mirror ? Sprite.RenderTransform != Flip : Sprite.RenderTransform is { Value.IsIdentity: false })
+            Sprite.RenderTransform = mirror ? Flip : Transform.Identity;
         // Keep the feet fixed as clothing, facing direction and bubble size change.
         double side = Math.Max(0, Math.Max(-art.X, art.Right - image.Width)) * _scale;
         double above = Math.Max(0, -art.Y * _scale);
@@ -161,14 +197,25 @@ public partial class MainWindow
         double caption = bubble ? Bubble.DesiredSize.Height : 0;
         double contentWidth = Math.Max(w + 2 * side, paper ? 180 * _scale : 0);
         if (_hearts.Count > 0) contentWidth = Math.Max(contentWidth, 150);
-        Width = Math.Max(contentWidth, bubble ? BubbleText.MaxWidth + 34 : 0);
+        double windowWidth = Math.Max(contentWidth, bubble ? BubbleText.MaxWidth + 34 : 0);
+        if (Width != windowWidth) Width = windowWidth;
         double baseHeight = h + above + below + caption;
 
         Rect area = _mascot.WorkArea;
-        double center = Math.Clamp(_mascot.Anchor.X, area.Left + w / 2, Math.Max(area.Left + w / 2, area.Right - w / 2));
+        double center = _mascot.Anchor.X;
         double feet = _mascot.Anchor.Y;
+        // Combined poses can be asymmetric and change dimensions mid-hug.
+        // Mirror the anchor as well as the pixels, as ImagePairLoader does.
+        if (_mascot.SharedPoseAnchor(pair) is { } anchor)
+        {
+            double x = Math.Floor(anchor.X * _scale + .5);
+            center += w / 2 - (mirror ? w - x : x);
+            feet += h - Math.Floor(anchor.Y * _scale + .5);
+        }
+        center = Math.Clamp(center, area.Left + w / 2, Math.Max(area.Left + w / 2, area.Right - w / 2));
         if (_mascot.IsDangling && feet < area.Bottom - 20 * _scale) feet += 19 * _scale;
-        Left = Math.Clamp(center - Width / 2, area.Left, Math.Max(area.Left, area.Right - Width));
+        double left = Math.Clamp(center - Width / 2, area.Left, Math.Max(area.Left, area.Right - Width));
+        if (Left != left) Left = left;
         double head = feet - h - above;
         bool under = bubble && CaptionBelow(head, feet + below, caption, area);
         if (bubble && (Grid.GetRow(Bubble) == 2) != under)
@@ -190,10 +237,12 @@ public partial class MainWindow
         // Reserve the gap inside the transparent window, leaving the feet anchored.
         var inset = under ? new Thickness(0, 0, 0, clearance) : new Thickness(0, clearance, 0, 0);
         if (PetStage.Margin != inset) PetStage.Margin = inset;
-        Height = baseHeight + clearance;
-        Top = under ? top : top - clearance;
-        Canvas.SetLeft(Sprite, center - Left - w / 2);
-        Canvas.SetTop(Sprite, above);
+        if (Height != baseHeight + clearance) Height = baseHeight + clearance;
+        double windowTop = under ? top : top - clearance;
+        if (Top != windowTop) Top = windowTop;
+        double offset = center - Left - w / 2;
+        if (Canvas.GetLeft(Sprite) != offset) Canvas.SetLeft(Sprite, offset);
+        if (Canvas.GetTop(Sprite) != above) Canvas.SetTop(Sprite, above);
         if (paper)
         {
             double x = DropReceipt.Position(center, area.Left, area.Right, _scale, Account == "Tuteling");
@@ -330,10 +379,29 @@ public partial class MainWindow
 
     internal bool MultiscreenEnabled => Primary._settings.Multiscreen;
 
-    internal static Rect ScreenArea(WinForms.Screen screen, DpiScale dpi)
+    internal static Rect ScreenArea(WinForms.Screen screen, DpiScale dpi) => ScreenArea(screen.WorkingArea, dpi);
+
+    internal static Rect ScreenArea(System.Drawing.Rectangle r, DpiScale dpi) =>
+        new(r.X / dpi.DpiScaleX, r.Y / dpi.DpiScaleY, r.Width / dpi.DpiScaleX, r.Height / dpi.DpiScaleY);
+
+    internal void ApplyDisplayScale(DpiScale before, DpiScale after)
     {
-        var r = screen.WorkingArea;
-        return new Rect(r.X / dpi.DpiScaleX, r.Y / dpi.DpiScaleY, r.Width / dpi.DpiScaleX, r.Height / dpi.DpiScaleY);
+        // Keep the same device pixels, including negative origins. Round the work
+        // area back to whole pixels so the next screen poll sees the same bounds.
+        var area = _mascot.WorkArea;
+        var pixels = new System.Drawing.Rectangle((int)Math.Round(area.X * before.DpiScaleX),
+            (int)Math.Round(area.Y * before.DpiScaleY), (int)Math.Round(area.Width * before.DpiScaleX),
+            (int)Math.Round(area.Height * before.DpiScaleY));
+        Point Map(Point p) => new(p.X * before.DpiScaleX / after.DpiScaleX,
+            p.Y * before.DpiScaleY / after.DpiScaleY);
+        _mascot.WorkArea = ScreenArea(pixels, after);
+        _mascot.Anchor = Map(_mascot.Anchor);
+        _mascot.DpiX = after.DpiScaleX;
+        _mascot.DpiY = after.DpiScaleY;
+        // _pressScreen is already in device pixels.
+        _pressAnchor = Map(_pressAnchor);
+        _lastDragPoint = Map(_lastDragPoint);
+        _dragVelocity = Map(_dragVelocity);
     }
 
     internal void SavePositions()

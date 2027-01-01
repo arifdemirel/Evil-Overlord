@@ -34,7 +34,7 @@ internal static class ReleaseTests
         throw new InvalidOperationException("Accepted " + name);
     }
 
-    private static byte[] Zip(IEnumerable<string> files)
+    private static byte[] Zip(IEnumerable<string> files, string? target = null)
     {
         using var result = new MemoryStream();
         using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
@@ -42,7 +42,10 @@ internal static class ReleaseTests
             foreach (string path in files)
             {
                 using var stream = zip.CreateEntry(path).Open();
-                if (path.EndsWith(".png")) stream.Write(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="));
+                if (path == "NeuroPet.App.deps.json" && target != null)
+                    JsonSerializer.Serialize(stream, new { runtimeTarget = new { name = target },
+                        libraries = new Dictionary<string, object> { ["NeuroPet.App/1.10.0"] = new(), ["NeuroPet.Core/1.10.0"] = new() } });
+                else if (path.EndsWith(".png")) stream.Write(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X2ZkAAAAASUVORK5CYII="));
                 else stream.Write("<fixture/>"u8);
             }
         }
@@ -133,6 +136,28 @@ internal static class ReleaseTests
                 "all staged hashes match the launcher format");
             await Reject(Check, "existing stage protected");
 
+            string installed = Directory.CreateDirectory(Path.Combine(root, "installed")).FullName;
+            string area = Path.Combine(installed, ".native-update");
+            var standalone = new AppRelease("test/evil-pet", Convert.ToBase64String(key.ExportSubjectPublicKeyInfo()),
+                "1.9.9", installed, http, standalone: true);
+            Assert(!standalone.Pending, "standalone never sees a portable update in the parent directory");
+            Offer(valid, corrupt: true);
+            await Reject(() => standalone.CheckAndStage(default), "standalone rejects an unsigned offer");
+            Offer(Zip(AppRelease.Files, ".NETCoreApp,Version=v11.0/win-x64"));
+            await Reject(() => standalone.CheckAndStage(default), "runtime change requires a standalone installer");
+            Offer(Zip(AppRelease.Files, ".NETCoreApp,Version=v10.0/win-x64"));
+            int prior = fixture.Downloads;
+            Assert(await standalone.FindLatest(default) != null && fixture.Downloads == prior && !standalone.Pending,
+                "standalone check waits for explicit download");
+            Assert(await standalone.CheckAndStage(default, "1.10.0") == "1.10.0" && standalone.Pending,
+                "verified standalone offer stages under the install folder");
+            var staged = JsonSerializer.Deserialize<Dictionary<string,string>>(File.ReadAllBytes(Path.Combine(area, "sha256.json")))!;
+            string[] managed = ["NeuroPet.App.dll", "NeuroPet.Core.dll"];
+            Assert(staged.Count == 2 && managed.All(f => staged[f] == Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(Path.Combine(area, f))))) &&
+                AppRelease.Files.Except(managed).All(f => !File.Exists(Path.Combine(area, f))),
+                "standalone leaves the installed launcher, runtime, symbols and dependency files alone");
+            Assert(File.Exists(Path.Combine(pending, "NeuroPet.App.exe")), "portable staging remains independent");
+
             string pack = AssetPack.Root(app);
             Directory.CreateDirectory(Path.Combine(pack, "songs"));
             File.WriteAllText(Path.Combine(pack, "songs", "keep.txt"), "private");
@@ -161,6 +186,14 @@ internal static class ReleaseTests
             await Stage(files.Select(x => "assets/NeuroPet/" + x).ToArray());
             AssetPack.Apply(app);
             Assert(AssetPack.Ready(app) && !AssetPack.Pending(app), "first-run ZIP setup");
+            string localSprite = Path.Combine(pack, "img", "Neuron Classic", "shime1.png");
+            Directory.CreateDirectory(Path.GetDirectoryName(localSprite)!);
+            File.WriteAllText(localSprite, "local");
+            string exported = Path.Combine(root, "exported.zip");
+            AssetPack.Export(pack, exported, false);
+            using (var output = System.IO.Compression.ZipFile.OpenRead(exported))
+                Assert(output.Entries.Any(e => e.FullName.EndsWith("img/Eviling/shime1.png")) &&
+                    !output.Entries.Any(e => e.FullName.Contains("Neuron Classic")), "normal export excludes imported characters");
             await Stage(files.Append("voice/en/recording.wav").ToArray());
             Assert(AssetPack.Ready(app) && AssetPack.Pending(app), "staged replacement leaves existing pack live");
             AssetPack.Apply(app);

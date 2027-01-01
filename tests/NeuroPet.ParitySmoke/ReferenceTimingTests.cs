@@ -19,6 +19,7 @@ static partial class Program
         FallAction? flight = null;
         FlightMotion? scaled = null;
         var gestures = new GestureTrace(folder);
+        var target = new Mascot(pet.WorkArea, folder) { ScanWindows = false };
         var clock = new PerformanceClock();
         var seats = new List<double>();
         double mix = -1;
@@ -37,6 +38,36 @@ static partial class Program
             }
             switch (cells[0])
             {
+                case "body":
+                {
+                    var body = ThrowCollisions.Hitbox(new(-540, 720), index, index);
+                    Compare("body bounds", body.X, 2);
+                    Compare("body bounds", body.Y, 3);
+                    Compare("body bounds", body.Width, 4);
+                    Compare("body bounds", body.Height, 5);
+                    break;
+                }
+                case "collision":
+                {
+                    int size = int.Parse(cells[2]);
+                    pet.Anchor = new(-540, 720);
+                    target.Anchor = new(-540 + int.Parse(cells[3]), 720 + int.Parse(cells[4]));
+                    pet.PutDown(int.Parse(cells[5]) * 25, int.Parse(cells[6]) * 25);
+                    target.PutDown(0, 0);
+                    var hit = new ThrowCollisions().TryHit(pet, ThrowCollisions.Hitbox(pet.Anchor, size, size),
+                        target, ThrowCollisions.Hitbox(target.Anchor, size, size), 0);
+                    Compare("throw contact", hit, 7);
+                    if (cells[7] == "true")
+                    {
+                        var knock = target.ThrowFlight!.Velocity / 25;
+                        var bounce = pet.ThrowFlight!.Velocity / 25;
+                        Compare("knockback", knock.X, 8);
+                        Compare("knockback", knock.Y, 9);
+                        Compare("rebound", bounce.X, 10);
+                        Compare("rebound", bounce.Y, 11);
+                    }
+                    break;
+                }
                 case "origin" or "heart" or "hit" or "stroke" or "pull" or "flick" or "slide":
                     gestures.Compare(cells, index, Compare);
                     break;
@@ -121,6 +152,6 @@ static partial class Program
         foreach (var (name, group) in totals) Console.WriteLine($"{name} {group.pass}/{group.count}");
         int passed = totals.Values.Sum(v => v.pass), count = totals.Values.Sum(v => v.count);
         Console.WriteLine($"Java reference behavior {passed}/{count} ({100d * passed / count:F2}%)");
-        if (passed != count || count != 16900) Environment.ExitCode = 1;
+        if (passed != count || count != 19960) Environment.ExitCode = 1;
     }
 }

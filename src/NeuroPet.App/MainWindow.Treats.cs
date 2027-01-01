@@ -67,7 +67,7 @@ public partial class MainWindow
     {
         Treat.Cork => false,
         Treat.BananaRum => character == "Tuteling",
-        Treat.Ram => character != "Tuteling" && character != "Vedaling",
+        Treat.Ram => character != "Tuteling",
         _ => true
     };
 

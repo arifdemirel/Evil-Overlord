@@ -24,9 +24,11 @@ public partial class MainWindow
     private void WatchSession()
     {
         SystemEvents.SessionSwitch += SessionChanged;
+        SystemEvents.DisplaySettingsChanged += DisplaysChanged;
         Closed += (_, _) =>
         {
             SystemEvents.SessionSwitch -= SessionChanged;
+            SystemEvents.DisplaySettingsChanged -= DisplaysChanged;
             _lookup?.Cancel();
         };
     }
@@ -185,21 +187,66 @@ public partial class MainWindow
         UpdateWeather();
     }
 
-    internal void UpdateScreen()
+    private int _displayRevision;
+
+    private void DisplaysChanged(object? sender, EventArgs args)
+    {
+        if (!Dispatcher.HasShutdownStarted)
+            Dispatcher.InvokeAsync(RefreshDisplayLayout);
+    }
+
+    private async void RefreshDisplayLayout()
+    {
+        if (!IsLoaded) return;
+        int revision = ++_displayRevision;
+        UpdateScreen();
+        // A display event can precede the taskbar's final work area or the
+        // refreshed WinForms screen list. Coalesce follow-ups during hotplug.
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            await Task.Delay(attempt == 0 ? 250 : 750);
+            if (!IsLoaded || revision != _displayRevision || Dispatcher.HasShutdownStarted) return;
+            UpdateScreen();
+        }
+    }
+
+    internal void UpdateScreen() => UpdateScreen(Screen.AllScreens);
+
+    internal void UpdateScreen(Screen[] screens)
     {
         _nextScreenCheck = DateTime.Now.AddSeconds(3);
-        _fixedScreen = string.IsNullOrEmpty(_settings.StayOnMonitor) ? null :
-            MonitorLayout.Resolve(_settings.StayOnMonitor, Screen.AllScreens);
-        if (_fixedScreen == null) return;
+        if (screens.Length == 0) return; // Windows can report a transient empty topology.
+        _fixedScreen = MonitorLayout.Resolve(_settings.StayOnMonitor, screens);
         foreach (var pet in Pets)
         {
-            var area = ScreenArea(_fixedScreen, VisualTreeHelper.GetDpi(pet));
-            if (pet._mascot.WorkArea == area || pet._dragging) continue;
+            if (pet._dragging) continue;
+            var dpi = VisualTreeHelper.GetDpi(pet);
+            var previous = pet._mascot.WorkArea;
+            var screen = _fixedScreen ?? BestRemainingScreen(previous, dpi, screens);
+            var area = ScreenArea(screen, dpi);
+            if (previous == area) continue;
             pet.EndHiding();
             pet._mascot.WorkArea = area;
-            pet._mascot.Anchor = new Point(area.Left + area.Width * (.3 + Random.Shared.NextDouble() * .4), area.Bottom);
+            double fraction = previous.Width > 0 ? (pet._mascot.Anchor.X - previous.Left) / previous.Width : .5;
+            pet._mascot.Anchor = new Point(area.Left + area.Width * Math.Clamp(fraction, .05, .95), area.Bottom);
             if (!pet._mascot.IsSinging) pet._mascot.Sit();
         }
+    }
+
+    private static Screen BestRemainingScreen(Rect previous, DpiScale dpi, Screen[] screens)
+    {
+        var best = Array.Find(screens, s => s.Primary) ?? screens[0];
+        double most = 0;
+        foreach (var screen in screens)
+        {
+            var area = ScreenArea(screen, dpi);
+            if (area == previous) return screen;
+            var overlap = Rect.Intersect(previous, area);
+            if (overlap.IsEmpty || overlap.Width * overlap.Height <= most) continue;
+            most = overlap.Width * overlap.Height;
+            best = screen;
+        }
+        return best;
     }
 
     private async void UpdateWeather()

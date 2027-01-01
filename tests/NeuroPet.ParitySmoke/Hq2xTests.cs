@@ -27,11 +27,30 @@ static partial class Program
         Check(Hq2x.Scale([0x12345678], 1, 1).All(p => p == 0x12345678), "HQX clamps sprite borders without changing flat transparency");
         var input = BitmapSource.Create(2, 1, 96, 96, PixelFormats.Bgra32, null, new[] { black, -1 }, 8);
         input.Freeze();
-        Check(SpriteFilter.Resolve(input, true, 1.5) == input && SpriteFilter.Resolve(input, false, 2) == input,
-            "non-HQX and fractional zoom avoid upscaling work");
-        var output = SpriteFilter.Resolve(input, true, 2);
-        Check(output == input && SpinWait.SpinUntil(() => (output = SpriteFilter.Resolve(input, true, 2)) != input, 3000)
+        var output = SpriteFilter.Resolve(input, true, 2, false, out var pending);
+        Check(output == input && pending != null && pending.Wait(3000),
+            "a cold filter exposes completion while displaying the source");
+        output = SpriteFilter.Resolve(input, true, 2, false, out pending);
+        Check(output != input && pending == null
             && output.IsFrozen && output.PixelHeight == 2 && output.PixelWidth == 4,
             "HQX serves original pixels immediately and caches a frozen worker result");
+        Check(SpinWait.SpinUntil(() => SpriteFilter.Resolve(input, false, 2) != input, 3000) &&
+            SpriteFilter.Resolve(input, false, 2).PixelWidth == 2 &&
+            SpriteFilter.Resolve(input, true, 2) == output,
+            "integer sharp zoom reuses source dimensions and keeps the HQX cache independent");
+        Check(SpinWait.SpinUntil(() => SpriteFilter.Resolve(input, true, 1.5).PixelWidth == 3, 3000) &&
+            SpriteFilter.Resolve(input, true, 1.5).PixelHeight == 2,
+            "fractional HQX falls back to sharp scaling with half pixels rounded up");
+        var path = System.IO.Path.Combine(AppContext.BaseDirectory, "assets", "NeuroPet", "img", "Eviling", "dance_a00.png");
+        var pair = new ImagePair(path, null);
+        var first = pair.ReadyFrame(false, out var decoding);
+        Check(first != null || decoding != null && decoding.Wait(3000),
+            "a cold sprite completes without UI polling");
+        Check(pair.ReadyFrame(true, out var again) is { Source.IsFrozen: true } right && again == null &&
+            ReferenceEquals(right, pair.ReadyFrame(false)), "both directions share the finished frozen sprite");
+        var missing = new ImagePair(path + ".missing", null);
+        _ = missing.ReadyFrame(false, out var failed);
+        Check((failed == null || failed.Wait(3000)) && missing.ReadyFrame(false, out var retry) == null && retry == null,
+            "a failed decode ends its refresh request without rescheduling");
     }
 }

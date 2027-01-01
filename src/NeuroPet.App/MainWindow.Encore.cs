@@ -26,7 +26,8 @@ public partial class MainWindow
     {
         if (!_chosenSong) return;
         _chosenSong = false;
-        if (_songPlayer?.CurrentTitle is { } title && Primary._settings.SongCounts &&
+        // WPF may clear Application.MainWindow before closing a playing singer.
+        if (_songPlayer?.CurrentTitle is { } title && (Primary?._settings ?? _settings).SongCounts &&
             Journal.RecordChoice(title, _songPlayer.FractionHeard, DateTimeOffset.UtcNow)) SaveMemory();
     }
 

@@ -2,7 +2,12 @@
 param()
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$engine = Join-Path $root 'native\addons\voice_engine'
+$app = if (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'standalone_update.ps1') -PathType Leaf) {
+    $root
+} else {
+    Join-Path $root 'native'
+}
+$engine = Join-Path $app 'addons\voice_engine'
 $python = Join-Path $engine 'python\python.exe'
 $target = Join-Path $engine 'gpu_runtime'
 if (!(Test-Path -LiteralPath $python -PathType Leaf)) { throw 'Install the existing Live Voice add-on first.' }

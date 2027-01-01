@@ -21,7 +21,7 @@ internal readonly record struct StageLighting(double Level, double Travel, doubl
         if (!moving) return new(level, 0, 0);
         double away = phase < .3 ? 1 - Smooth(phase / .3) : Smooth((phase - .6) / 1.35);
         double kick = phase < .1 ? phase / .1 : Math.Exp(-3 * (phase - .1));
-        return new(level, 116 * Math.Floor(away * (loud ? 14 : 10.5) + .5) / 14,
-            Math.Floor(kick * (loud ? 5 : 3) + .5) / 5);
+        int step = (int)Math.Floor(away * (loud ? 1 : .75) * 14 + .5);
+        return new(level, 116 * step / 14, Math.Floor(kick * (loud ? 1 : .6) * 5 + .5) / 5);
     }
 }

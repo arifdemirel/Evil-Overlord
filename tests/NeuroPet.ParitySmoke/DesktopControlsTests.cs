@@ -25,6 +25,15 @@ static partial class Program
         var file = Path.GetTempFileName();
         try
         {
+            var legacy = new PetSettings { Character = "Vedaling", AdditionalCharacters = ["Neuron", "vedaling", "Weuron"] };
+            legacy.Places = [new("Vedaling", "", .1, .5, "auto", true), new("Neuron", "", .2, .5, "auto", true),
+                new("vedaling", "", .3, .5, "auto", true), new("Weuron", "", .4, .5, "auto", true)];
+            legacy.Save(file);
+            var restored = PetSettings.Load(file);
+            Check(restored.Character == "Eviling" && restored.AdditionalCharacters.SequenceEqual(["Neuron", "Weuron"]) &&
+                restored.Places.Select(p => p.Character).SequenceEqual(["Eviling", "Neuron", "Weuron"]) &&
+                restored.Places.Select(p => p.X).SequenceEqual([.1, .2, .4]),
+                "older profiles replace the retired primary and preserve the other pets' positions");
             settings.Save(file);
             settings = PetSettings.Load(file);
             Check(settings.ChoosePetsOnStartup && settings.GameMode && settings.SmoothScaling,

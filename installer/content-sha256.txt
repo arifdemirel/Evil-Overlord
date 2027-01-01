@@ -1,0 +1,3 @@
+500a6691047d0341e7c6f56a642736cb74bc6b96add7e9fcdb984929eff1943f  EvilPet-Assets.zip
+5559a842698489b719864d1b64c042c53ffb49502c80b1c45c238fe8f1c99fb1  EvilPet-Generated-Voices.zip
+c3aa2f4bc63fbf95961660c7d17a75dde53cc2f14832681676edaaedc8249340  EvilPet-Content-Source.zip

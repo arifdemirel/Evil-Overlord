@@ -4,7 +4,7 @@ using System.Windows.Threading;
 
 namespace NeuroPet.App;
 
-// Only Quick Start's first launch after a local update supplies an event identifier.
+// The updater's first launch after installing a release supplies an event identifier.
 // An input-priority tick confirms that the main window can actually process messages.
 internal static class StartupCheck
 {

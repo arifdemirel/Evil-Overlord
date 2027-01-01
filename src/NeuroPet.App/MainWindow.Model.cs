@@ -78,7 +78,7 @@ public partial class MainWindow
         finally { if (_idleRequest == request) _idleRequest = null; }
         if (!IsLoaded || request.IsCancellationRequested || generation != _speechGeneration ||
             Primary._settings.Model != policy || !IdleAvailable || Bubble.IsVisible) return;
-        if (answer is { Length: > 0 and <= 200 }) Respond(answer);
+        if (answer is { Length: > 0 and <= 200 } && DialogueLibrary.IsEnglishLine(answer)) Respond(answer);
         else SayIdle(category, allowModel: false);
     }
 
@@ -127,6 +127,7 @@ public partial class MainWindow
                 _modelHistory, image, request.Token);
             request.Token.ThrowIfCancellationRequested();
             if (!target.IsLoaded || policy != shared.Model || ModelPaused) return ReplyHere("Model reply cancelled.");
+            if (!DialogueLibrary.IsEnglishLine(reply)) return ReplyHere("I couldn't get an English reply. Please try again.");
             _modelHistory.Add(new("user", text));
             _modelHistory.Add(new("assistant", reply));
             if (_modelHistory.Count > 10) _modelHistory.RemoveRange(0, _modelHistory.Count - 10);

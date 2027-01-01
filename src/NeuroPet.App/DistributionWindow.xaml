@@ -14,9 +14,19 @@
             <Setter Property="Margin" Value="0,0,8,0"/>
         </Style>
     </Window.Resources>
-    <StackPanel Margin="24">
-        <TextBlock Text="EVIL PET   /   WINDOWS" Foreground="#85486D" FontWeight="Bold" FontSize="12"/>
-        <TextBlock x:Name="Heading" Text="Set up your pet" Margin="0,4,0,15" FontSize="24" LineHeight="32" FontWeight="SemiBold"/>
+    <DockPanel Margin="24">
+        <TextBlock DockPanel.Dock="Top" Text="EVIL PET   /   WINDOWS" Foreground="#85486D" FontWeight="Bold" FontSize="12"/>
+        <TextBlock DockPanel.Dock="Top" x:Name="Heading" Text="Set up your pet" Margin="0,4,0,15" FontSize="24" LineHeight="32" FontWeight="SemiBold"/>
+        <StackPanel DockPanel.Dock="Bottom">
+            <ProgressBar x:Name="Progress" Minimum="0" Maximum="100" Height="6" Visibility="Collapsed"/>
+            <TextBlock x:Name="Result" Margin="0,4" Foreground="#73395C"/>
+            <StackPanel Orientation="Horizontal" Margin="0,12,0,0" HorizontalAlignment="Right">
+                <Button x:Name="Restart" Content="Restart and install" Visibility="Collapsed" Click="RestartNow"/>
+                <Button x:Name="Cancel" Click="Dismiss" Content="Cancel" Margin="0"/>
+            </StackPanel>
+        </StackPanel>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
         <StackPanel x:Name="AppSection" Visibility="Collapsed">
             <TextBlock x:Name="Build" FontWeight="SemiBold" FontSize="16"/>
             <TextBlock x:Name="Status" Margin="0,6,0,10"/>
@@ -39,11 +49,17 @@
                 <TextBlock Text="or drop the ZIP here" HorizontalAlignment="Center" Foreground="#704760"/>
             </StackPanel>
         </Border>
-        <ProgressBar x:Name="Progress" Minimum="0" Maximum="100" Height="6" Visibility="Collapsed"/>
-        <TextBlock x:Name="Result" Margin="0,4" Foreground="#73395C"/>
-        <StackPanel Orientation="Horizontal" Margin="0,12,0,0" HorizontalAlignment="Right">
-            <Button x:Name="Restart" Content="Restart and install" Visibility="Collapsed" Click="RestartNow"/>
-            <Button x:Name="Cancel" Click="Dismiss" Content="Cancel" Margin="0"/>
+        <StackPanel x:Name="ExtraSection" Visibility="Collapsed" Margin="0,0,0,10">
+            <TextBlock x:Name="ExtrasTitle" Text="Six optional characters" FontSize="16" FontWeight="SemiBold"/>
+            <TextBlock x:Name="ExtrasDescription" Margin="0,4,0,10" Text="Add Broken Neuron, both Neurolings and all three Classic pets from the original NeuroPet release. For personal use."/>
+            <WrapPanel>
+                <Button x:Name="GetCharacters" Content="Get from GitHub…" Click="GetExtras"/>
+                <Button Content="Choose NeuroPet ZIP…" Click="PickExtras"/>
+            </WrapPanel>
+            <TextBlock x:Name="LaterHint" Visibility="Collapsed" Foreground="#704760" Margin="0,14,0,0"
+                       Text="You can add them later under Tools → Updates and assets."/>
         </StackPanel>
-    </StackPanel>
+        </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
 </Window>

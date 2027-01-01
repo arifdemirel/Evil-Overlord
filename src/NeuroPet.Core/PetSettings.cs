@@ -219,6 +219,15 @@ public sealed class PetSettings
             if (File.Exists(file))
             {
                 var settings = JsonSerializer.Deserialize<PetSettings>(File.ReadAllText(file)) ?? new PetSettings();
+                if (Deployment.AssetPack.IsExcludedCharacter(settings.Character))
+                {
+                    settings.Character = "Eviling";
+                    // Keep the primary slot so the other pets retain their saved positions.
+                    if (settings.Places is [PetPlace first, ..] && Deployment.AssetPack.IsExcludedCharacter(first.Character))
+                        settings.Places[0] = first with { Character = settings.Character };
+                }
+                settings.AdditionalCharacters?.RemoveAll(Deployment.AssetPack.IsExcludedCharacter);
+                settings.Places?.RemoveAll(place => Deployment.AssetPack.IsExcludedCharacter(place?.Character));
                 if (settings.Services == null || settings.Services.Validate() != null) settings.Services = new();
                 if (settings.Model == null || !Enum.IsDefined(settings.Model.Source)) settings.Model = new();
                 settings.Playlists ??= new();

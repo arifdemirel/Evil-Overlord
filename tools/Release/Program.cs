@@ -1,5 +1,7 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using NeuroPet.Core.Deployment;
@@ -7,6 +9,47 @@ using NeuroPet.Core.Deployment;
 if (args is ["test"])
 {
     await ReleaseTests.Run();
+    return;
+}
+if (args is ["verify-update", var folder, var targetVersion, var repo])
+{
+    await CandidateCheck.Verify(folder, targetVersion, repo);
+    return;
+}
+if (args is ["verify-installer", var binary, var expectedVersion, var expectedRepo, var keyFile])
+{
+    // Read metadata without loading or running the staged WPF application.
+    using var image = new PEReader(File.OpenRead(binary));
+    var metadata = image.GetMetadataReader();
+    var assembly = metadata.GetAssemblyDefinition();
+    var channel = new Dictionary<string, string?>();
+    foreach (var handle in assembly.GetCustomAttributes())
+    {
+        var attribute = metadata.GetCustomAttribute(handle);
+        if (attribute.Constructor.Kind != HandleKind.MemberReference) continue;
+        var parent = metadata.GetMemberReference((MemberReferenceHandle)attribute.Constructor).Parent;
+        if (parent.Kind != HandleKind.TypeReference) continue;
+        var type = metadata.GetTypeReference((TypeReferenceHandle)parent);
+        if (metadata.GetString(type.Namespace) != "System.Reflection" ||
+            metadata.GetString(type.Name) != "AssemblyMetadataAttribute") continue;
+        var blob = metadata.GetBlobReader(attribute.Value);
+        if (blob.ReadUInt16() != 1) throw new InvalidDataException("Invalid installer metadata.");
+        channel.Add(blob.ReadSerializedString()!, blob.ReadSerializedString());
+    }
+    string expectedKey = File.ReadAllText(keyFile).Trim();
+    using var verifier = RSA.Create();
+    var encoded = Convert.FromBase64String(expectedKey);
+    verifier.ImportSubjectPublicKeyInfo(encoded, out int consumed);
+    if (consumed != encoded.Length || verifier.KeySize < 2048 || !AppRelease.ValidRepository(expectedRepo) ||
+        assembly.Version.ToString(3) != expectedVersion || channel.GetValueOrDefault("UpdateRepository") != expectedRepo ||
+        channel.GetValueOrDefault("UpdatePublicKey") != expectedKey)
+        throw new InvalidDataException("Staged version or GitHub update channel mismatch. Rebuild the app.");
+    Console.WriteLine($"Verified installer update channel for {expectedRepo} v{expectedVersion}.");
+    return;
+}
+if (args is ["local-characters", var baseline, var artwork, var outputDir])
+{
+    LocalCharacterPack.Build(baseline, artwork, outputDir);
     return;
 }
 if (args is ["assets", _, _] or ["assets", _, _, "--voices"])
@@ -94,11 +137,13 @@ try
             {
                 string relative = file.Replace('\\', '/');
                 if (relative.Split('/').Any(x => x is "obj" or "bin")) continue;
-                if (Path.GetExtension(file) is ".cs" or ".csproj" or ".xaml" or ".txt" or ".tsv" or ".md" or ".py")
+                if (Path.GetExtension(file) is ".cs" or ".csproj" or ".xaml" or ".txt" or ".tsv" or ".md" or ".py" or ".manifest")
                     source.CreateEntryFromFile(file, relative);
             }
         foreach (string file in new[] { "LICENSE", "DISTRIBUTION.md", "RELEASES.md", "quick_start.bat", "global.json",
             "tools/native_update.ps1", "tools/Install-VoiceGpu.ps1", "tools/ubuntu-runner.sh",
+            "tools/Build-Installer.ps1", "tools/prepare_release_assets.py", "tools/assemble_candidate.py",
+            "installer/EvilPet.iss", "installer/update-public-key.txt", "installer/content-sha256.txt",
             "tools/generate_voice_pack.py", "tools/encode_voice_pack.py", "tools/package_voice_pack.py",
             ".github/actionlint.yaml", ".github/workflows/windows-release.yml" })
             source.CreateEntryFromFile(file, file);

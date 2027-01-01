@@ -156,15 +156,21 @@ static partial class Program
             using var test = new SongPlayer((object)media) { Volume = 80 };
             test.LoadPlaylist(dir);
             Check(test.PrepareAt(0) && plays == 0, "preparation does not touch the play control");
+            Check(test.OpenPrepared() && test.OpenPrepared() && (string)media.URL == file &&
+                !(bool)media.settings.autoStart && plays == 0 && !test.Playing,
+                "stage entrance opens the selected track once and never starts playback");
             test.Mix(true, false);
             Check(test.StartPrepared() && test.Playing && plays == 1 && (string)media.URL == file &&
                 !(bool)media.settings.autoStart && (int)media.settings.volume == 24, "one explicit start honors speech volume");
             media.controls.currentPosition = 13d;
             Check(!test.PlaybackFinished() && test.FractionHeard == .65 && !test.NearEnd,
                 "playback reports the fraction actually heard");
+            media.controls.currentPosition = 13.035d;
             Check(test.SetPaused(true) && (int)media.playState == 2 && !test.Playing && !test.PlaybackFinished(),
                 "temporary pause never counts as track completion");
-            Check(test.SetPaused(false) && test.SetPaused(false) && plays == 2 && test.Playing && test.FractionHeard == .65,
+            Check(Math.Abs(test.CaptionPosition - 13.155) < 1e-8 && test.ReportedPosition == 13.035,
+                "a pause between polls freezes captions at the device position");
+            Check(test.SetPaused(false) && test.SetPaused(false) && plays == 2 && test.Playing && test.FractionHeard == 13.035/20,
                 "resuming does not restart the track or its statistics");
             test.Mix(false, false);
             Check((int)media.settings.volume == 28, "media volume rises by four per poll after speech");
@@ -174,7 +180,16 @@ static partial class Program
             Check(!test.PlaybackFinished() && test.NearEnd, "late spectators skip the final six seconds");
             media.playState = 8;
             Check(test.PlaybackFinished() && test.EndedNaturally && test.FractionHeard == 1, "media completion triggers normal queue handling");
+            media.playState = 3;
+            media.controls.currentPosition = 19.94d;
+            test.PlaybackFinished();
+            media.controls.currentPosition = 0d;
+            test.PlaybackFinished();
+            media.playState = 1;
+            Check(test.PlaybackFinished() && test.EndedNaturally,
+                "a backend reset to zero immediately before stop preserves natural completion");
             test.PrepareAt(0);
+            Check(test.OpenPrepared() && plays == 2, "a second entrance still waits for a fresh cue");
             File.Delete(file);
             Check(!test.StartPrepared() && test.CurrentTitle == null && plays == 2,
                 "removing a selected track during the walk-in cancels playback");

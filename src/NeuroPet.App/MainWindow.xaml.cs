@@ -10,6 +10,7 @@ using MouseEventArgs = System.Windows.Input.MouseEventArgs;
 using System.Windows.Input;
 using System.Windows.Media;
 using NeuroPet.Core;
+using NeuroPet.Core.Deployment;
 using NeuroPet.Core.Image;
 
 namespace NeuroPet.App;
@@ -84,6 +85,7 @@ public partial class MainWindow : Window
         if (_isPrimary && !File.Exists(PetSettings.DefaultPath)) _settings.NewsSeen = NewsWindow.Edition;
         _nextIdleTalk = DateTime.Now.AddSeconds(Math.Clamp(_settings.IdleTalkIntervalSeconds, 10, 3600));
         if (character != null) _settings.Character = character;
+        if (AssetPack.IsExcludedCharacter(_settings.Character)) _settings.Character = "Eviling";
         _scale = _settings.Scale;
         var dir = CharacterDir(_settings.Character);
         _mascot = new Mascot(workArea, dir, _settings.Frames)
@@ -96,6 +98,11 @@ public partial class MainWindow : Window
             StartBehavior = StartIdleBehavior
         };
         _mascot.Speed = _settings.Speed;
+        DpiChanged += (_, e) =>
+        {
+            // Child visuals also raise this routed event. Rescale the pet just once.
+            if (ReferenceEquals(e.OriginalSource, this)) ApplyDisplayScale(e.OldDpi, e.NewDpi);
+        };
         _last = DateTime.Now;
         SourceInitialized += (_, _) =>
         {
@@ -107,7 +114,7 @@ public partial class MainWindow : Window
         _animation.Tick += OnRendering;
         _animation.Interval = TimeSpan.FromMilliseconds(RenderInterval(_settings.SmoothRendering, _settings.PerformanceMode,
             _locked && _settings.RestWhenLocked));
-        _animation.Start();
+        if (attachDesktop) _animation.Start();
         _repeatMode = Math.Clamp(_settings.RepeatMode, 0, 2);
         _mascot.ScanWindows = !_gameMode && !_busy && !_settings.PerformanceMode;
         _mascot.AutoClimb = _settings.Climbing;
@@ -255,9 +262,13 @@ public partial class MainWindow : Window
         Add("Yawn", () => _mascot.Yawn(), tricks);
         Add("Doze", () => { _mascot.Doze(); ShowBubble("Zzz..."); }, tricks);
         var poses = Add("Character moves", parent: play);
+        (string Character, FrameMode Frames, bool Effects)? moveList = null;
         poses.SubmenuOpened += (_, args) =>
         {
             if (args.OriginalSource != poses) return;
+            var current = (_mascot.CharacterName, _mascot.Frames, Primary._settings.TransientEffects);
+            if (moveList == current) return;
+            moveList = current;
             poses.Items.Clear();
             void Move(string label, string clip) { if (_mascot.CanPerform(clip)) Add(label, () => _mascot.Perform(clip), poses); }
             string character = _mascot.CharacterName.Replace(" Classic", "", StringComparison.Ordinal);
@@ -339,6 +350,21 @@ public partial class MainWindow : Window
         Add("Save queue as playlist...", () => PlaylistFile(true), playlist);
         Add("Load playlist into queue...", () => PlaylistFile(false), playlist);
         IReadOnlyList<string>? displayed = null;
+        var shownQueue = new List<(LinkedListNode<string> Node, string Key)>();
+        int queueCount = -1;
+        bool QueueChanged()
+        {
+            if (queueCount != _upNext.Count) return true;
+            // Click handlers refer to individual nodes. Removing and re-adding
+            // the same title still needs a new command for the new node.
+            var next = _upNext.First;
+            foreach (var (shown, key) in shownQueue)
+            {
+                if (shown != next || shown.Value != key) return true;
+                next = shown.Next;
+            }
+            return false;
+        }
         void FillMusicMenu()
         {
             if (_songPlayer == null) return;
@@ -351,7 +377,11 @@ public partial class MainWindow : Window
                 PopulateSongItems(queue, displayed, path => ShowBubble(Enqueue(path)
                     ? $"Queued: {Path.GetFileNameWithoutExtension(path)}" : "That song is no longer available."));
             }
-            RefreshUpcoming(upcoming);
+            if (QueueChanged())
+            {
+                queueCount = _upNext.Count;
+                RefreshUpcoming(upcoming, shownQueue);
+            }
         }
         music.SubmenuOpened += async (_, e) =>
         {
@@ -558,8 +588,9 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RefreshUpcoming(MenuItem upcoming)
+    private void RefreshUpcoming(MenuItem upcoming, List<(LinkedListNode<string> Node, string Key)> shownQueue)
     {
+        shownQueue.Clear();
         upcoming.Items.Clear();
         var clear = new MenuItem { Header = "Clear queue", IsEnabled = _upNext.Count > 0 };
         clear.Click += (_, _) => ClearQueue();
@@ -574,6 +605,7 @@ public partial class MainWindow : Window
         for (var node = _upNext.First; node != null && shown++ < 50; node = node.Next)
         {
             var entry = node;
+            shownQueue.Add((entry, entry.Value));
             var remove = new MenuItem { Header = $"Remove: {Path.GetFileNameWithoutExtension(entry.Value)}" };
             remove.Click += (_, _) => { if (entry.List == _upNext) { _upNext.Remove(entry); SavePlaylists(); } };
             upcoming.Items.Add(remove);
@@ -1153,9 +1185,14 @@ public partial class MainWindow : Window
             SingerReady && (_duetPartner == null || _duetPartner.SingerReady),
             _rider == null || _songRideSeated, talking);
         if (cue == StagePlayback.Cue.Stop) { EndPerformance(true); return false; }
-        if (performance.Running) player.Mix(talking, SpeechServices.Dictating);
+        if (performance.Running)
+        {
+            player.Mix(talking, SpeechServices.Dictating);
+            if (player.CurrentTitle == null) { EndPerformance(true); return false; }
+        }
         bool ok = cue switch
         {
+            StagePlayback.Cue.Wait when !performance.Started && !talking => player.OpenPrepared(),
             StagePlayback.Cue.Start => player.StartPrepared(),
             StagePlayback.Cue.Resume => player.SetPaused(false),
             StagePlayback.Cue.Pause => player.SetPaused(true),
@@ -1546,6 +1583,8 @@ public partial class MainWindow : Window
     }
     protected override void OnClosed(EventArgs e)
     {
+        _waitingForSprite = null;
+        _requestedSprite = null;
         _handsFree?.Dispose();
         DisableDictationKey();
         ClearMeal();
@@ -1587,7 +1626,8 @@ public partial class MainWindow : Window
         var root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "assets", "NeuroPet", "img");
         if (!Directory.Exists(root)) yield break;
         foreach (var dir in Directory.GetDirectories(root))
-            if (Directory.EnumerateFiles(dir, "*.png").Any()) yield return Path.GetFileName(dir);
+            if (!AssetPack.IsExcludedCharacter(Path.GetFileName(dir)) && Directory.EnumerateFiles(dir, "*.png").Any())
+                yield return Path.GetFileName(dir);
     }
 
     private void OnRendering(object? sender, EventArgs e)

@@ -33,12 +33,12 @@ public partial class MainWindow
     {
         var songs = Path.Combine(Pack, "songs");
         var key = Path.GetRelativePath(songs, file).Replace('\\', '/');
-        if (!KaraokeCopies.Managed(key) || !Primary._settings.KaraokeDelete) return;
+        if (!KaraokeCopies.Managed(key) || Primary?._settings.KaraokeDelete != true) return;
         // Let stage handoffs, repeats and requested encores take possession first.
         await Task.Delay(1800);
-        bool Keep() => !IsLoaded || KaraokeCopies.Keep(Primary._settings, key) ||
+        bool Keep() => !IsLoaded || Primary == null || KaraokeCopies.Keep(Primary._settings, key) ||
             string.Equals(Primary._settings.BirthdayTrack, file, StringComparison.OrdinalIgnoreCase) ||
-            Pets.Any(p => string.Equals(p._songPlayer?.ActiveFile, file, StringComparison.OrdinalIgnoreCase));
+            Pets.Any(p => string.Equals(p?._songPlayer?.ActiveFile, file, StringComparison.OrdinalIgnoreCase));
         if (await KaraokeCopies.Remove(songs, key, Keep) && _songPlayer != null)
             await _songPlayer.RefreshPlaylistAsync(songs, changed: true);
     }

@@ -31,7 +31,7 @@ public partial class MainWindow
                 ct.ThrowIfCancellationRequested();
                 if (_settings.MicMode == MicrophoneMode.AlwaysUnslothAutoSend &&
                     _settings.MicrophoneAccess == MicrophoneConsent.Allowed && !_locked && !_gameMode && !_originalRunning &&
-                    model == _settings.UnslothModelName.Trim())
+                    model == _settings.UnslothModelName.Trim() && DialogueLibrary.IsEnglishLine(reply))
                     Respond(reply);
             });
     }

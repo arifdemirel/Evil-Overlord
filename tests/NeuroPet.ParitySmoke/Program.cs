@@ -457,7 +457,47 @@ static partial class Program
     [STAThread]
     static void Main(string[] args)
     {
+        if (args is ["--verify-first-run-characters", var basePack, var upstream])
+        {
+            VerifyFirstRunCharacters(basePack, upstream);
+            return;
+        }
+        if (args is ["--verify-optional", var baseline, var original])
+        {
+            VerifyOptionalCharacters(baseline, original);
+            return;
+        }
+        if (args is ["--verify-character-pack", var characterZip])
+        {
+            VerifyCharacterPack(characterZip);
+            return;
+        }
+        if (args is ["--menu-stress" or "--menu-hover"])
+        {
+            WithUiProfile(() => TestUi(null, menuStress: true));
+            return;
+        }
+        if (args is ["--compositor", var jvm, var artRoot]) { CompareCompositor(jvm, artRoot); return; }
+        if (args is ["--display-scale" or "--display-output" or "--display-free"])
+        {
+            WithUiProfile(() => TestUi(null, displayCheck: args[0]));
+            return;
+        }
         if (args is ["--reference-timing", var trace]) { CompareTiming(trace); return; }
+        if (args is ["--make-marker", var marker]) { OutputProbe.CreateMarker(marker); return; }
+        if (args is ["--make-acoustic-marker", var acousticFile]) { OutputProbe.CreateMarker(acousticFile, true); return; }
+        if (args is ["--output-latency", var jdk]) { OutputProbe.Run(jdk); return; }
+        if (args is ["--acoustic-latency", var vm, var inputId]) { OutputProbe.Run(vm, inputId); return; }
+        if (args is ["--light-reference", var lightsDir]) { CompareLights(lightsDir); return; }
+        if (args is ["--sync-desktop", var javaExe, var packRoot]) { CompareDesktop(javaExe, packRoot); return; }
+        if (args is ["--media-latency" or "--staged-latency", var media])
+        {
+            MeasurePlayback(media, args[0] == "--staged-latency");
+            return;
+        }
+        if (args is ["--visual-input", var input]) { SelectVisualSamples(input); return; }
+        if (args is ["--visual-reference", var pictures]) { CompareVisualSamples(pictures); return; }
+        if (args is ["--scene-reference", var scenes]) { CompareScenes(scenes); return; }
         if (args is ["--setup-test", var archive]) { SetupSmoke(archive); return; }
         CheckSpeechLayout();
         CheckDropReceipt();
@@ -1116,6 +1156,7 @@ static partial class Program
         Check(stand.At(0).Name == "shime1" && stand.At(6.02).Name == "shime1w", "timed XML animation");
         foreach (var dir in Directory.EnumerateDirectories(Path.Combine(root, "img")))
         {
+            if (NeuroPet.Core.Deployment.AssetPack.IsExcludedCharacter(Path.GetFileName(dir))) continue;
             var mascot = new Mascot(new Rect(0, 0, 1200, 800), dir);
             mascot.CancelPreloading();
             Check(mascot.CurrentFramePair()?.Get(false).Width > 0, Path.GetFileName(dir) + " visible");
@@ -1462,6 +1503,7 @@ static partial class Program
             MenuAim.HeadsFor(new Point(400, 210), new Point(335, 125), popup),
             "diagonal travel keeps left and right submenus reachable");
         Check(!MenuAim.HeadsFor(new Point(100, 80), new Point(96, 81), popup) &&
+            !MenuAim.HeadsFor(new Point(100, 80), new Point(100, 84), popup) &&
             !MenuAim.HeadsFor(new Point(100, 80), new Point(101, 150), popup) &&
             !MenuAim.HeadsFor(new Point(100, 80), new Point(203, 100), popup),
             "moving away, changing rows or entering a submenu immediately releases hover");
@@ -1492,6 +1534,23 @@ static partial class Program
         TestDrop(new Mascot(new Rect(0,0,1200,800), Path.Combine(root, "img", "Eviling")));
         if (args.Contains("--native"))
         {
+            Check(DialogueLibrary.IsEnglishLine("Hello, Zoë! 🎤") &&
+                new[] { 0x3053, 0x4e2d, 0xac00, 0x20000, 0x0410 }.All(n => !DialogueLibrary.IsEnglishLine(char.ConvertFromUtf32(n))),
+                "English script guard preserves accented names and symbols and rejects non-Latin letters");
+            Check(new[] { Path.Combine(root, "conf", "neuro_lines.txt"), Path.Combine(root, "source", "resources", "neuro_examples.txt"),
+                Path.Combine(AppContext.BaseDirectory, "voice-server", "server.py") }.All(file =>
+                    File.Exists(file) && File.ReadLines(file).All(DialogueLibrary.IsEnglishLine)),
+                "packaged dialogue, examples and voice warm-up pass the English script guard");
+            var captionTrack = Path.Combine(Path.GetTempPath(), $"caption-{Guid.NewGuid():N}.wav");
+            var captionFile = Path.ChangeExtension(captionTrack, ".lrc");
+            try
+            {
+                File.WriteAllText(captionFile, $"[00:00.00]Opening\n[00:02.00]{(char)0x4e2d}\n[00:04.00]Closing");
+                var cues = TimedCaptions.Load(captionTrack);
+                Check(cues.At(1) == "Opening" && cues.At(3) == "" && cues.At(5) == "Closing",
+                    "a skipped caption clears the previous line and leaves the following English cue on time");
+            }
+            finally { File.Delete(captionFile); }
             Check(!File.Exists(Path.Combine(root, "voice", "manifest.tsv")) &&
                 !File.Exists(Path.Combine(root,"conf","neuro_translations.tsv")) &&
                 !File.Exists(Path.Combine(root,"source","resources","neuro_ui.tsv")) &&
@@ -1500,22 +1559,28 @@ static partial class Program
         }
         else Check(File.Exists(Path.Combine(root, "jre", "bin", "javaw.exe")) && File.Exists(Path.Combine(root, "Neurolings.jar")), "original runtime packaged");
         if (args.Contains("--native") && !args.Contains("--ui")) TestMenus();
-        if (args.Contains("--ui") || args.Contains("--original"))
+        if (args.Contains("--ui") || args.Contains("--original")) WithUiProfile(() =>
         {
-            var saved = File.Exists(PetSettings.DefaultPath) ? File.ReadAllBytes(PetSettings.DefaultPath) : null;
-            var savedCompanion = File.Exists(Companion.DefaultPath) ? File.ReadAllBytes(Companion.DefaultPath) : null;
-            try
-            {
-                Check(new Companion().Save(), "isolated UI companion data");
-                TestUi(args.Contains("--original") ? root : null);
-            }
-            finally
-            {
-                if (saved == null) File.Delete(PetSettings.DefaultPath);
-                else File.WriteAllBytes(PetSettings.DefaultPath, saved);
-                if (savedCompanion == null) File.Delete(Companion.DefaultPath);
-                else File.WriteAllBytes(Companion.DefaultPath, savedCompanion);
-            }
+            if (args.Contains("--live-concert")) RunConcertFixture(root);
+            else TestUi(args.Contains("--original") ? root : null);
+        });
+    }
+
+    static void WithUiProfile(Action test)
+    {
+        var saved = File.Exists(PetSettings.DefaultPath) ? File.ReadAllBytes(PetSettings.DefaultPath) : null;
+        var savedCompanion = File.Exists(Companion.DefaultPath) ? File.ReadAllBytes(Companion.DefaultPath) : null;
+        try
+        {
+            Check(new Companion().Save(), "isolated UI companion data");
+            test();
+        }
+        finally
+        {
+            if (saved == null) File.Delete(PetSettings.DefaultPath);
+            else File.WriteAllBytes(PetSettings.DefaultPath, saved);
+            if (savedCompanion == null) File.Delete(Companion.DefaultPath);
+            else File.WriteAllBytes(Companion.DefaultPath, savedCompanion);
         }
     }
 
@@ -1840,7 +1905,8 @@ static partial class Program
             int beforeHang = paints;
             tray.Show(new System.Drawing.Point(40, 50));
             await Task.Delay(300);
-            Check(tray.Visible && paints > beforeHang && window.BorderPhase == "grabWall", "tray paints while hanging");
+            Check(tray.Visible && paints > beforeHang && window.BorderPhase == "grabWall",
+                $"tray paints while hanging (visible {tray.Visible}, paints {paints - beforeHang}, phase {window.BorderPhase}, close reason {closed}, max gap {longest}ms)");
             tray.Close();
             await Task.Delay(100);
             await OpenPetMenu(window);
@@ -1874,16 +1940,21 @@ static partial class Program
         finally { heartbeat.Stop(); tray.Close(); }
     }
 
-    static void TestUi(string? original)
+    static void TestUi(string? original, string? concert = null, string? displayCheck = null, bool menuStress = false)
     {
         // Isolate the test copy from earlier UI smoke runs.
-        bool desktop = Environment.GetCommandLineArgs().Contains("--desktop-only");
-        var profile = desktop ? new PetSettings
+        bool desktop = menuStress || displayCheck != null || Environment.GetCommandLineArgs().Contains("--desktop-only");
+        var profile = desktop || concert != null ? new PetSettings
         {
             Muted = true, IdleChatter = false, LifeEnabled = false, SpeechEnabled = false,
             AutoSkits = false, AutoWindowThrows = false, DetectBusy = false, Climbing = false,
             SitOnUi = false, NewYearCountdown = false, WeatherEnabled = false, ReplayEnabled = false
         } : new PetSettings { AutoSkits = false };
+        if (concert != null)
+        {
+            profile.AutoPlay = profile.VoiceEnabled = false;
+            profile.MusicVolume = 0;
+        }
         profile.Save();
         Exception? uiFailure = null;
         bool finished = false;
@@ -1891,7 +1962,8 @@ static partial class Program
         var token = Guid.NewGuid();
         using var startup = new EventWaitHandle(false, EventResetMode.ManualReset, StartupCheck.EventName(token));
         Environment.SetEnvironmentVariable(StartupCheck.Variable, token.ToString("N"));
-        var window = desktop ? new MainWindow(null, true, profile) : new MainWindow();
+        var window = desktop || concert != null ? new MainWindow(null, true, profile) : new MainWindow();
+        if (menuStress) window.ShowActivated = false;
         app.MainWindow = window;
         window.Show();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
@@ -1906,6 +1978,25 @@ static partial class Program
                 startup.Reset();
                 await Task.Delay(650);
                 Check(startup.WaitOne(0), "a fresh UI input tick confirms the updated pet is still responsive");
+                if (menuStress)
+                {
+                    if (Environment.GetCommandLineArgs().Contains("--menu-hover")) await TestMenuHover(window);
+                    else await TestMenuStress(window);
+                    finished = true;
+                    return;
+                }
+                if (displayCheck != null)
+                {
+                    await TestPhysicalDisplays(window, profile, displayCheck);
+                    finished = true;
+                    return;
+                }
+                if (concert != null)
+                {
+                    await TestLiveConcert(window, app, concert);
+                    finished = true;
+                    return;
+                }
                 if (Environment.GetCommandLineArgs().Contains("--concert-only"))
                 {
                     var pyroStage = new StageWindow(window, Path.Combine(AppContext.BaseDirectory, "assets", "NeuroPet"), true);
@@ -2611,6 +2702,7 @@ static partial class Program
         };
         timer.Start();
         app.Run();
+        if (concert != null) Check(!window.PollingSong && BeamCache.Bytes == 0, "shutdown during playback releases the player and stage");
         if (uiFailure != null) throw new InvalidOperationException("WPF checks failed.", uiFailure);
         Check(finished, "all UI checks reached completion");
     }

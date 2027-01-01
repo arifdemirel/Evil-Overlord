@@ -117,7 +117,7 @@ public partial class MainWindow
     private void SaveMemory()
     {
         if (!Memory.Save())
-            Primary._trayIcon?.ShowBalloonTip(5000, "Evil Pet", "Could not save memories or timers. Changes will last this session only.", WinForms.ToolTipIcon.Warning);
+            Primary?._trayIcon?.ShowBalloonTip(5000, "Evil Pet", "Could not save memories or timers. Changes will last this session only.", WinForms.ToolTipIcon.Warning);
     }
 
     private void OpenChat()

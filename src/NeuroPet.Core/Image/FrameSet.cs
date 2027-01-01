@@ -39,6 +39,9 @@ public sealed class FrameSet
     private int[]? _ends;
     private double[]? _distance;
     private Vector[]? _motion;
+    private Dictionary<ImagePair, Point>? _sharedAnchors;
+    internal Point? SharedAnchor(ImagePair pair) =>
+        _sharedAnchors != null && _sharedAnchors.TryGetValue(pair, out var anchor) ? anchor : null;
     internal readonly record struct Physics(double Gravity, double DragX, double DragY);
     internal Physics? Flight { get; private init; }
     internal Actions.TransientBirth? Effect { get; private init; }
@@ -117,7 +120,9 @@ public sealed class FrameSet
     public ImagePair At(double seconds)
     {
         if (_ends == null) return Frames[(int)(seconds * 6) % Frames.Count];
-        int tick = (int)(seconds * 25) % _ends[^1];
+        // Adding 40 ms repeatedly can leave a tick fractionally below its
+        // integer boundary, e.g. 10.999999999999998 instead of 11.
+        int tick = (int)(seconds * 25 + 1e-8) % _ends[^1];
         int index = Array.BinarySearch(_ends, tick + 1);
         return Frames[index < 0 ? ~index : index];
     }
@@ -257,6 +262,8 @@ public sealed class FrameSet
                 var files = new List<string>();
                 var frames = new List<ImagePair>();
                 var ends = new List<int>();
+                Dictionary<ImagePair, Point>? anchors = name is "HugAction" or "HurlAction" or "TutelBeingThrownAction"
+                    ? new() : null;
                 List<Vector>? motion = name is "HurlKnockback" or "HurledKnockback" or "ThrownAndFly" or "PullUpShimeji2"
                     ? [new Vector()] : null;
                 List<double>? distance = name is "Walk" or "Run" or "Dash" or "Creep" or "Tripping" or
@@ -273,6 +280,9 @@ public sealed class FrameSet
                         if (!File.Exists(full)) continue;
                         images[file] = pair = ImagePair.Shared(full, null);
                     }
+                    if (anchors != null && ((string?)pose.Attribute("ImageAnchor"))?.Split(',') is [var ax, var ay] &&
+                        int.TryParse(ax, out int x) && int.TryParse(ay, out int y))
+                        anchors.TryAdd(pair, new Point(x, y));
                     int.TryParse((string?)pose.Attribute("Duration"), out int duration);
                     duration = Math.Clamp(duration, 1, 10000);
                     time += duration;
@@ -299,6 +309,7 @@ public sealed class FrameSet
                 if (time == 0) return null;
                 return new FrameSet(name, frames, files)
                 {
+                    _sharedAnchors = anchors,
                     _ends = ends.ToArray(),
                     _motion = motion?.ToArray(),
                     Birth = Actions.CloneBirth.Read(action),

@@ -98,11 +98,13 @@ public static class Hq2x
             _ => center
         };
 
-    public static int[] Scale(int[] pixels, int width, int height)
+    public static int[] Scale(int[] pixels, int width, int height) => Scale(pixels, width, height, true);
+
+    public static int[] Scale(int[] pixels, int width, int height, bool colorEdges)
     {
         if (width <= 0 || height <= 0 || (long)width * height != pixels.Length) throw new ArgumentException("Invalid dimensions.");
         var output = new int[checked(pixels.Length * 4)];
-        var yuv = Array.ConvertAll(pixels, Yuv);
+        var yuv = colorEdges ? Array.ConvertAll(pixels, Yuv) : Array.ConvertAll(pixels, c => c & unchecked((int)0xff000000));
         int stride = 2 * width;
         for (int y = 0; y < height; y++)
         for (int x = 0; x < width; x++)

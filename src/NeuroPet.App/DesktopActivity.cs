@@ -189,7 +189,7 @@ internal sealed partial class DesktopActivity : IDisposable
     [ComImport, Guid("C02216F6-8C67-4B5B-9D00-D008E73E0064"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IAudioMeter { void GetPeakValue(out float value); }
 
-    private static object OpenEndpoint(Guid id)
+    internal static object OpenEndpoint(Guid id)
     {
         var clsid = new Guid("BCDE0395-E52F-467C-8E3D-C4579291692E");
         var devices = (IDevices)Activator.CreateInstance(Type.GetTypeFromCLSID(clsid, true)!)!;

@@ -65,7 +65,7 @@ public sealed class PetResources
 
     public static string Speaker(string name) => name switch
     {
-        "Tuteling" or "Vedaling" => "Tuteling",
+        "Tuteling" => "Tuteling",
         _ when name.StartsWith("Evil") => "Eviling",
         _ => "Neuron"
     };

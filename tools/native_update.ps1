@@ -1,13 +1,21 @@
 param([ValidateSet('Seal','Status','Apply','Rollback','Launch','Restart')][string]$Action='Status',[int]$WaitForId=0)
 $ErrorActionPreference='Stop'
 $root=Split-Path -Parent $PSScriptRoot
-$live=Join-Path $root 'native'
+$standalone=(Split-Path -Leaf $PSCommandPath) -eq 'standalone_update.ps1'
+$live=if($standalone){$root}else{Join-Path $root 'native'}
 $pending=Join-Path $root '.native-update'
 $ready=Join-Path $pending 'ready.txt'
 $previous=Join-Path $pending 'previous.txt'
 $journal=Join-Path $pending 'transaction.txt'
 $startup=Join-Path $pending 'startup.txt'
 $files=@('NeuroPet.App.exe','NeuroPet.App.dll','NeuroPet.Core.dll','NeuroPet.App.pdb','NeuroPet.Core.pdb','NeuroPet.App.deps.json','NeuroPet.App.runtimeconfig.json')
+if($standalone){
+    $files=@('NeuroPet.App.dll','NeuroPet.Core.dll')
+    if(!(Test-Path -LiteralPath (Join-Path $live 'coreclr.dll') -PathType Leaf)){throw 'Standalone runtime missing.'}
+}
+if((Test-Path -LiteralPath $pending) -and ((Get-Item -LiteralPath $pending -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)){
+    throw 'Unexpected update folder link.'
+}
 $utf8=[Text.UTF8Encoding]::new($false)
 function WriteAtomic([string]$path,[string]$value) {
     $temp=$path+'.tmp'
@@ -43,8 +51,8 @@ function Seal([string]$directory) {
     WriteAtomic (Join-Path $directory 'sha256.json') ($hashes | ConvertTo-Json)
 }
 function RequireClosed {
-    if(Get-Process -Name NeuroPet.App -ErrorAction SilentlyContinue) {
-        throw 'Evil Pet is running. Exit it normally, then try Quick Start again.'
+    if(Get-Process -Name NeuroPet.App -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq (Join-Path $live 'NeuroPet.App.exe') }) {
+        throw 'Exit the other copy of this installation and reopen Evil Pet.'
     }
 }
 function Snapshot {
@@ -104,16 +112,16 @@ function Recover {
 if ($Action -eq 'Restart') {
     if ($WaitForId -le 0) { throw 'Expected the ID of the closing pet.' }
     $old=Get-Process -Id $WaitForId -ErrorAction SilentlyContinue
-    if ($old -and !$old.WaitForExit(30000)) {throw 'Close Evil Pet and open Quick Start again.'}
+    if ($old -and !$old.WaitForExit(30000)) {throw 'Close Evil Pet and reopen it to retry.'}
     # Launch the same verified installation path as the desktop shortcut.
     try {
         if ((Test-Path -LiteralPath $ready) -or (Test-Path -LiteralPath $journal)) {
-            & powershell.exe -NoProfile -File $PSCommandPath -Action Apply
-            if ($LASTEXITCODE -ne 0) { throw 'Update could not be applied. Close other copies and run Quick Start.' }
+            & "$PSHOME\powershell.exe" -NoProfile -File $PSCommandPath -Action Apply
+            if ($LASTEXITCODE -ne 0) { throw 'Update could not be applied. Close other copies and reopen Evil Pet.' }
         }
         if (Test-Path -LiteralPath $startup) {
-            & powershell.exe -NoProfile -File $PSCommandPath -Action Launch
-            if ($LASTEXITCODE -ne 0) { throw 'Startup could not be confirmed. Use Quick Start to retry.' }
+            & "$PSHOME\powershell.exe" -NoProfile -File $PSCommandPath -Action Launch
+            if ($LASTEXITCODE -ne 0) { throw 'Startup could not be confirmed. Reopen Evil Pet to retry.' }
         } else { $new=StartNative; $new.Dispose() }
     } catch {
         Add-Type -AssemblyName PresentationFramework
@@ -169,7 +177,7 @@ try {
                     }
                     if ($exited) { $failed=$process.ExitCode -ne 0 }
                     elseif (!$pulse.WaitOne(0)) {
-                        throw 'The updated pet has not confirmed UI input yet. Verification remains pending. After closing it normally, retry Quick Start or use --rollback.'
+                        throw 'The updated pet has not confirmed UI input yet. Close it normally and reopen it to retry or run the updater with -Action Rollback.'
                     }
                 }
             } finally {
@@ -190,12 +198,28 @@ try {
             Recover
             if ($Action -eq 'Apply') {
                 if(!(Test-Path -LiteralPath $ready)){Write-Host 'No staged update.'; break}
+                if($standalone){
+                    $installed=[Reflection.AssemblyName]::GetAssemblyName((Join-Path $live 'NeuroPet.App.dll')).Version
+                    $offered=[version]((Get-Content -LiteralPath $ready -Raw).Trim())
+                    if($offered -le $installed){
+                        Remove-Item -LiteralPath $ready
+                        Write-Host 'The installer already supplied this version or a newer one.'
+                        break
+                    }
+                }
                 $source=$pending
             } else {
                 if(!(Test-Path -LiteralPath $previous)){throw 'No previous native build to restore.'}
                 $source=BackupPath ((Get-Content -LiteralPath $previous -Raw).Trim())
             }
-            $null=ReadHashes $source
+            try { $null=ReadHashes $source }
+            catch {
+                if ($standalone -and $Action -eq 'Apply') {
+                    # Never trap the desktop shortcut in a restart loop on a damaged download.
+                    Remove-Item -LiteralPath $ready
+                }
+                throw
+            }
             $id=Snapshot
             WriteAtomic $journal $id
             try {

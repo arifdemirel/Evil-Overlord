@@ -42,6 +42,8 @@ public sealed class TimedCaptions
                 }
                 if (count == 0) continue;
                 string line = WordTime.Replace(row[end..], "").Trim();
+                // Keep an empty timestamp so the previous English line ends on time.
+                if (!DialogueLibrary.IsEnglishLine(line)) line = "";
                 for (int i = 0; i < count; i++)
                 {
                     var stamp = stamps[i];

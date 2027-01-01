@@ -146,8 +146,18 @@ public sealed class DialogueLibrary
         return [];
     }
 
-    internal static bool IsEnglishLine(string text) =>
-        !text.Any(c => c is >= '\u3040' and <= '\u30ff' or >= '\u3400' and <= '\u9fff' or >= '\uac00' and <= '\ud7af');
+    // Script guard for imported text. Keep punctuation, emoji and accented
+    // Latin names. This cannot identify a language from Latin spelling alone.
+    public static bool IsEnglishLine(string text)
+    {
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (rune.Value <= 0x024f || !System.Text.Rune.IsLetter(rune)) continue;
+            if (rune.Value is >= 0x1e00 and <= 0x1eff or >= 0xfb00 and <= 0xfb06) continue;
+            return false;
+        }
+        return true;
+    }
 
     private string? English(string speaker, string line)
     {

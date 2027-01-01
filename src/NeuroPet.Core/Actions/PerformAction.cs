@@ -9,7 +9,7 @@ public sealed class PerformAction : MAction
     private readonly double _duration;
     public override FrameSet? Frames { get; }
     public PerformAction(FrameSet? frames, double duration) { Frames = frames; _duration = duration; }
-    public override bool HasNext(double dt) => Time < _duration;
+    public override bool HasNext(double dt) => Time + 1e-8 < _duration;
     public override void Tick(double dt, Mascot mascot, IGround ground)
     {
         Advance(dt);

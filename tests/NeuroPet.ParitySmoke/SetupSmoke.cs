@@ -10,6 +10,207 @@ using NeuroPet.Core.Deployment;
 
 static partial class Program
 {
+    private static void VerifyFirstRunCharacters(string baseline, string upstream)
+    {
+        string dir = AppContext.BaseDirectory;
+        string settings = NeuroPet.Core.PetSettings.DefaultPath;
+        string marker = Path.Combine(dir, ".first-run-characters");
+        if (!File.Exists(Path.Combine(dir, "setup-test-only")) || Directory.Exists(Path.Combine(dir, "assets")) ||
+            File.Exists(settings)) throw new InvalidOperationException("Use a fresh isolated test folder.");
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        int offers = 0;
+        Exception? failure = null;
+        static void Click(System.Windows.Controls.Button button) =>
+            button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+        EventManager.RegisterClassHandler(typeof(DistributionWindow), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler(async (sender, args) =>
+            {
+                var window = (DistributionWindow)sender;
+                if (!ReferenceEquals(args.OriginalSource, window)) return;
+                try
+                {
+                    if (!window.ExtraSection.IsVisible)
+                    {
+                        Check(!AssetPack.Ready(dir) && window.DropArea.IsVisible, "base picker precedes optional setup");
+                        await window.Import(baseline);
+                        return;
+                    }
+                    offers++;
+                    Check(AssetPack.Ready(dir) && !window.DropArea.IsVisible && window.GetCharacters.IsEnabled &&
+                        window.LaterHint.IsVisible && !window.Restart.IsVisible && window.Cancel.Content.Equals("Skip for now"),
+                        "first-run offer shows download, local import and skip after the base pack");
+                    if (offers == 1)
+                    {
+                        Click(window.Cancel);
+                        return;
+                    }
+                    if (offers != 2) throw new Exception("Repeated character offer.");
+                    using var offline = new HttpClient(new DownloadFixture(_ => throw new HttpRequestException("offline")));
+                    await window.InstallPack(null, client: offline, optional: true);
+                    Check(window.IsVisible && window.GetCharacters.IsEnabled && window.Result.Text.Contains("GitHub") &&
+                        !AssetPack.Pending(dir), "offline failure allows retry or skip");
+                    using var slow = new HttpClient(new WaitingForCancel());
+                    var attempt = window.InstallPack(null, client: slow, optional: true);
+                    Click(window.Cancel);
+                    await attempt;
+                    Check(window.IsVisible && window.Cancel.Content.Equals("Skip for now") && !AssetPack.Pending(dir) &&
+                        window.Result.Text.Contains("cancelled"), "cancel returns to the optional step with the base pack intact");
+                    await window.InstallPack(upstream, optional: true);
+                }
+                catch (Exception error) { failure = error; }
+                finally { if (window.IsVisible) window.Close(); }
+            }));
+        var picker = new DistributionWindow(null) { ShowActivated = false, ShowInTaskbar = false, Opacity = 0 };
+        bool accepted = picker.ShowDialog() == true;
+        if (failure != null) throw failure;
+        Check(accepted && AssetPack.Pending(dir), "local base ZIP stages in first-run setup");
+        AssetPack.Apply(dir);
+        NeuroPet.App.App.FinishCharacterSetup(true);
+        if (failure != null) throw failure;
+        Check(offers == 1 && AssetPack.Ready(dir) && !AssetPack.Pending(dir) && !UpstreamCharacters.Installed(dir, default),
+            "skip keeps the base pack ready without a download");
+        NeuroPet.App.App.FinishCharacterSetup(false);
+        Check(offers == 1, "ordinary launch does not repeat the offer");
+        File.WriteAllText(settings, "{}");
+        File.WriteAllText(marker, "1");
+        NeuroPet.App.App.FinishCharacterSetup(false);
+        Check(offers == 1 && !File.Exists(marker), "standalone upgrade skips the offer for existing users");
+        File.Delete(settings);
+        File.WriteAllText(marker, "1");
+        NeuroPet.App.App.FinishCharacterSetup(false);
+        if (failure != null) throw failure;
+        Check(offers == 2 && !File.Exists(marker) && !AssetPack.Pending(dir) && UpstreamCharacters.Installed(dir, default)
+            && CuratedAssets.IsCurrent(dir, default), "standalone setup installs verified extras immediately without a restart");
+        NeuroPet.App.App.FinishCharacterSetup(true);
+        if (failure != null) throw failure;
+        Check(offers == 2, "a complete ten-character pack skips the offer");
+        app.Shutdown();
+    }
+
+    private sealed class WaitingForCancel : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            await Task.Delay(Timeout.Infinite, token);
+            throw new InvalidOperationException();
+        }
+    }
+
+    private static void VerifyOptionalCharacters(string baseline, string source)
+    {
+        string app = AppContext.BaseDirectory, pack = AssetPack.Root(app);
+        if (!File.Exists(Path.Combine(app, "setup-test-only")) || Directory.Exists(Path.Combine(app, "assets")) ||
+            File.Exists(NeuroPet.Core.PetSettings.DefaultPath)) throw new InvalidOperationException("Use a fresh test folder.");
+        AssetPack.Stage(app, baseline, null, default);
+        AssetPack.Apply(app);
+        string old = Path.Combine(pack, "img", "Neuroling", "custom.png");
+        Directory.CreateDirectory(Path.GetDirectoryName(old)!);
+        File.WriteAllText(old, "old");
+        string voice = Path.Combine(pack, "voice", "en", "personal.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(voice)!);
+        File.WriteAllText(voice, "keep");
+        bool Stage(string? path, HttpClient? http = null, CancellationToken ct = default) =>
+            UpstreamCharacters.Stage(app, path, null, ct, http).GetAwaiter().GetResult();
+        void Reject(Action action, string label)
+        {
+            try { action(); }
+            catch (Exception ex) when (ex is InvalidDataException or OperationCanceledException)
+            {
+                Check(!AssetPack.Pending(app) && File.Exists(old), label);
+                return;
+            }
+            throw new Exception(label);
+        }
+        using var whole = new HttpClient(new DownloadFixture(_ => new(HttpStatusCode.OK)));
+        Reject(() => Stage(null, whole), "refuses a full ZIP response");
+        Reject(() => Stage(baseline), "a different local ZIP cannot stage an optional install");
+        Reject(() => Stage(null, whole, new CancellationToken(true)), "cancelled import keeps installed files");
+        if (source == "github")
+            Check(Stage(null), "live upstream ranges verified");
+        else if (source.StartsWith("ranges:", StringComparison.Ordinal))
+        {
+            using var input = File.OpenRead(source[7..]);
+            long total = 0;
+            bool corrupt = true;
+            using var ranged = new HttpClient(new DownloadFixture(req =>
+            {
+                var range = req.Headers.Range!.Ranges.Single();
+                long start = range.From!.Value, stop = range.To!.Value;
+                input.Position = start;
+                byte[] data = new byte[stop - start + 1];
+                input.ReadExactly(data);
+                total += data.Length;
+                if (corrupt && total > 4000000) data[^1] ^= 1;
+                var content = new ByteArrayContent(data);
+                content.Headers.ContentRange = new(start, stop, input.Length);
+                return new(HttpStatusCode.PartialContent) { Content = content };
+            }));
+            Reject(() => Stage(null, ranged), "altered sprite download cannot stage any files");
+            corrupt = false;
+            total = 0;
+            Check(Stage(null, ranged) && total < 7000000, $"ZIP range import read {total} bytes");
+        }
+        else Check(Stage(source), "original local ZIP verified");
+        Check(AssetPack.Pending(app) && File.Exists(old) && !UpstreamCharacters.Installed(app, default),
+            "installation waits for a restart");
+        AssetPack.Apply(app);
+        Check(Directory.EnumerateFiles(Path.Combine(app, ".asset-import"), "custom.png", SearchOption.AllDirectories).Any(),
+            "prior artwork is backed up");
+        Check(UpstreamCharacters.Installed(app, default) && CuratedAssets.IsCurrent(app, default) &&
+            File.ReadAllText(voice) == "keep", "all 347 sprites, both notices, base assets and personal data verified");
+        Check(!Stage(null, whole) && !AssetPack.Pending(app), "already installed skips the HTTP request and restart");
+        VerifyCharacterMenus();
+    }
+
+    private static void VerifyCharacterPack(string archive)
+    {
+        string appDir = AppContext.BaseDirectory;
+        if (!File.Exists(Path.Combine(appDir, "setup-test-only")) || Directory.Exists(Path.Combine(appDir, "assets")) ||
+            File.Exists(NeuroPet.Core.PetSettings.DefaultPath))
+            throw new InvalidOperationException("Use a fresh isolated test folder.");
+        AssetPack.Stage(appDir, archive, null, default);
+        AssetPack.Apply(appDir);
+        Check(CuratedAssets.IsCurrent(appDir, default), "all reviewed base files still match their manifest");
+        VerifyCharacterMenus();
+    }
+
+    // Do not initialize WPF's static art caches until the test ZIP is installed.
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static void VerifyCharacterMenus()
+    {
+        string[] names = ["Broken Neuron", "Evil Neuroling", "Eviling", "Eviling Classic", "Neuroling",
+            "Neuron", "Neuron Classic", "Tuteling", "Weuron", "Weuron Classic"];
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        var settings = new NeuroPet.Core.PetSettings { Muted = true, VoiceEnabled = false, LifeEnabled = false,
+            AutoPlay = false, WeatherEnabled = false, IdleChatter = false };
+        var pet = new MainWindow(null, true, settings, attachDesktop: false);
+        app.MainWindow = pet;
+        try
+        {
+            static System.Windows.Controls.MenuItem Row(System.Windows.Controls.ItemsControl parent, string title) =>
+                parent.Items.OfType<System.Windows.Controls.MenuItem>().Single(m => (string)m.Header == title);
+            var pets = Row(pet.ContextMenu, "Pets");
+            var choices = Row(pets, "Character");
+            var add = Row(pets, "Add pet");
+            Check(choices.Items.Count == names.Length && add.Items.Count == names.Length, "both menus have ten choices");
+            Check(!Directory.Exists(Path.Combine(AssetPack.Root(AppContext.BaseDirectory), "img", "Vedaling")),
+                "retired character absent after installation");
+            foreach (string name in names)
+            {
+                var command = Row(choices, name);
+                Check(command.IsEnabled && Row(add, name).IsEnabled, $"both commands enabled for {name}");
+                command.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                var pair = pet.Actor.CurrentFramePair() ?? throw new InvalidDataException($"No initial pose for {name}");
+                var sprite = pair.Get(pet.Actor.LookRight).Source;
+                pet.RenderSprite(pair);
+                Check(pet.Actor.CharacterName == name && pet.PetImage.Source != null &&
+                    Path.GetFileName(Path.GetDirectoryName(sprite.UriSource.LocalPath)) == name &&
+                    sprite.PixelWidth > 0 && sprite.PixelHeight > 0, $"{name} selects its own decoded sprite");
+            }
+        }
+        finally { pet.Close(); app.Shutdown(); }
+    }
+
     private static void SetupSmoke(string path)
     {
         var baseDir = AppContext.BaseDirectory;

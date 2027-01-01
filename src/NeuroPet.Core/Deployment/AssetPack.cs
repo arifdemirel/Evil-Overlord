@@ -8,7 +8,18 @@ namespace NeuroPet.Core.Deployment;
 public static class AssetPack
 {
     public const string FileName = "EvilPet-Assets.zip";
+    public static bool IsExcludedCharacter(string? name) =>
+        string.Equals(name?.Trim(), "Vedaling", StringComparison.OrdinalIgnoreCase);
+
+    // Older local archives can still contain the retired character.
+    private static bool ExcludedSprite(string path) =>
+        path.StartsWith("img/", StringComparison.OrdinalIgnoreCase) &&
+        IsExcludedCharacter(path.Split('/', 3)[1]);
     private static readonly string[] Characters = ["Eviling", "Neuron", "Tuteling", "Weuron"];
+    internal static readonly string[] OptionalCharacters = ["Broken Neuron", "Evil Neuroling", "Eviling Classic",
+        "Neuroling", "Neuron Classic", "Weuron Classic"];
+    private static readonly string[] OptionalGroups = [.. OptionalCharacters.Select(n => "img/" + n),
+        "LICENSES/Neurolings/licence.txt", "LICENSES/Neurolings/readme2.txt"];
     private static readonly string[] Groups = ["img", "ui", "voice/en", "LICENSES", "conf/neuro_lines.txt",
         "conf/events.txt", "source/resources/neuro_examples.txt", "source/resources/heads.tsv", "source/resources/parts.tsv", "source/resources/wear.tsv"];
     private static readonly string[] Prefixes = ["assets/NeuroPet/", "NeuroPet/", ""];
@@ -52,7 +63,7 @@ public static class AssetPack
     }
 
     // Build an independent data archive. Never include programs, songs, profiles or service files.
-    public static void Export(string pack, string destination, bool voices)
+    public static void Export(string pack, string destination, bool voices, bool localCharacters = false)
     {
         if (!Complete(pack)) throw Invalid();
         using var file = new FileStream(destination, FileMode.CreateNew, FileAccess.Write);
@@ -67,7 +78,11 @@ public static class AssetPack
             foreach (var source in files)
             {
                 string relative = SafePath(Path.GetRelativePath(pack, source));
-                if (!Allowed(relative) || File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint)) continue;
+                if (!localCharacters && (relative.StartsWith("img/", StringComparison.OrdinalIgnoreCase) &&
+                    OptionalCharacters.Contains(relative.Split('/', 3)[1], StringComparer.OrdinalIgnoreCase) ||
+                    relative.StartsWith("LICENSES/Neurolings/", StringComparison.OrdinalIgnoreCase) ||
+                    relative.Equals("LICENSES/Local-characters.md", StringComparison.OrdinalIgnoreCase))) continue;
+                if (ExcludedSprite(relative) || !Allowed(relative) || File.GetAttributes(source).HasFlag(FileAttributes.ReparsePoint)) continue;
                 zip.CreateEntryFromFile(source, "assets/NeuroPet/" + relative, CompressionLevel.Fastest);
             }
         }
@@ -118,6 +133,7 @@ public static class AssetPack
                 if (!Allowed(relative) || voiceOnly && !relative.StartsWith("voice/en/", StringComparison.Ordinal) ||
                     !paths.Add(relative) || entry.Length > 32L * 1024 * 1024 ||
                     (total += entry.Length) > Limit) throw Invalid();
+                if (ExcludedSprite(relative)) continue;
                 string target = Path.Combine(stage, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 using var input = entry.Open();
@@ -147,6 +163,41 @@ public static class AssetPack
             File.WriteAllText(marker, id);
             File.Move(marker, Path.Combine(Area(app), "ready"));
             progress?.Report(100);
+        }
+        catch
+        {
+            if (!Pending(app)) Directory.Delete(transaction, true);
+            throw;
+        }
+    }
+
+    public static void StageCharacters(string app, IReadOnlyDictionary<string, byte[]> verified, CancellationToken token)
+    {
+        using var gate = Lock(app);
+        if (!Ready(app) || Pending(app)) throw new InvalidOperationException("Finish installing the base pack first.");
+        string id = Guid.NewGuid().ToString("N");
+        string transaction = Path.Combine(Area(app), id);
+        string stage = Path.Combine(transaction, "new", "characters");
+        Directory.CreateDirectory(stage);
+        try
+        {
+            foreach (var (path, contents) in verified)
+            {
+                token.ThrowIfCancellationRequested();
+                string relative = SafePath(path);
+                string[] parts = relative.Split('/');
+                if (!OptionalGroups.Contains(relative) && !(parts.Length == 3 && parts[0] == "img" &&
+                    OptionalCharacters.Contains(parts[1]) && parts[2].EndsWith(".png", StringComparison.Ordinal))) throw Invalid();
+                string output = Path.Combine(stage, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+                File.WriteAllBytes(output, contents);
+            }
+            if (!OptionalCharacters.All(name => File.Exists(Path.Combine(stage, "img", name, "shime1.png"))))
+                throw Invalid();
+            token.ThrowIfCancellationRequested();
+            string marker = Path.Combine(transaction, "id");
+            File.WriteAllText(marker, id);
+            File.Move(marker, Path.Combine(Area(app), "ready"));
         }
         catch
         {
@@ -298,7 +349,16 @@ public static class AssetPack
             string path = Path.Combine(app, part);
             if (Directory.Exists(path) && File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
         }
-        foreach (string group in Groups)
+        bool optional = Directory.Exists(Path.Combine(stage, "characters"));
+        if (optional)
+        {
+            stage = Path.Combine(stage, "characters");
+            foreach (string parent in new[] { stage, Path.Combine(stage, "img"), Path.Combine(stage, "LICENSES"),
+                Path.Combine(stage, "LICENSES", "Neurolings"), Path.Combine(pack, "img"), Path.Combine(pack, "LICENSES"),
+                Path.Combine(pack, "LICENSES", "Neurolings") })
+                if (Directory.Exists(parent) && File.GetAttributes(parent).HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
+        }
+        foreach (string group in optional ? OptionalGroups : Groups)
         {
             string incoming = Path.Combine(stage, group);
             if (!Path.Exists(incoming)) continue;

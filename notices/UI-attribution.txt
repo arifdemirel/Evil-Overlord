@@ -1,0 +1,20 @@
+Interface artwork
+=================
+
+ChaosFerret created "Neuro and Evil" under CC BY 3.0.
+https://www.deviantart.com/chaosferret/art/Neuro-and-Evil-1003510649
+https://creativecommons.org/licenses/by/3.0/
+
+NeuroPet cropped and resized the artwork for hero_caption.png, hero_speech.png,
+avatar_neuro.png, avatar_evil.png and side_neuro.png.
+
+Paccha created the Neuron and Eviling sprites under CC BY-NC-SA 4.0.
+https://linktr.ee/paccha_
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+NeuroPet enlarged and cropped these sprites and added backgrounds for
+hero_voice.png, hero_llm.png, hero_perf.png, hero_life.png, hero_basic.png,
+avatar_neuro_chick.png, avatar_evil_pout.png and avatar_evil_wink.png.
+These derivatives are for noncommercial use under the same license.
+
+The lamp images were drawn for NeuroPet. The artists do not endorse this pet.

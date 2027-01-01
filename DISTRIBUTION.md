@@ -4,6 +4,20 @@ Evil Pet is an unofficial English-language C# adaptation of [NeuroPet](https://g
 
 ## Code and notices
 
+**Modified 2027-01-01.** The native distribution includes English editions of the credits, interface attribution, song help and voice warm-up. The English web-mascot notice points to the authoritative upstream terms and retains the supplied English translation. The development suite uses portions of NeuroPet's `SmoothWindow.java` to measure layered window presentation. The native application does not depend on Java.
+
+**Modified 2027-01-01.** The C# lamp body renderer adapts the layer order, affine lamp transforms and radial highlight of NeuroPet's `Lights.java`. It reuses the native bicubic sampler. Synchronized desktop comparisons compile the pinned Java functions for development only.
+
+**Modified 2027-01-01.** The C# concert renderer adapts fixture placement, descent, beam shading, seeded dithering, glow and beat calculations from NeuroPet's `Lights.java`. The native app uses frozen WPF bitmaps and a shared bounded cache. The Java comparison runs only in the development suite.
+
+**Modified 2027-01-01.** The C# app uses the Windows MCI interface for local MP3 playback following NeuroPet's `Songs.java`. Frame timing and shared pose placement follow the original animation and image anchor calculations. The test suite reads the pinned Java code to compare full sequences.
+
+**Modified 2027-01-01.** Sprite decoding, transparency, HQX edge selection and resampling were adapted to match the Windows pixel buffers produced by NeuroPet's `ImagePairLoader.java`. Local playback preparation and pause timing follow the stage sequence in `Songs.java`. The Java test fixtures run separately from the shipped app.
+
+**Modified 2027-01-01.** The C# app uses per-monitor DPI awareness and relocates pets after a display disconnects. Throw collisions use whole-pixel body margins and positive overlap following NeuroPet's `NeuroExtras.java`.
+
+**Modified 2027-01-01.** The C# adaptation follows NeuroPet's `Screens.java` rules for selecting displays after layout changes. Right-click menus use the release position on the original display.
+
 **Modified 2027-01-01.** Corks keep their landing rotation; discarded corks and empty bottles fade out after resting, matching the original timing.
 
 **Modified 2027-01-01.** The reminder and hide-and-seek discovery bell and the banana-rum cork pop follow the generated sounds in NeuroPet's `AudioOut.java` and `Props.java`.
@@ -45,6 +59,8 @@ The app includes code derived from NeuroPet under [GNU GPL version 3](LICENSE). 
 The source package for each signed build is EvilPet-Source.zip. Offer that matching source alongside the Windows app and update ZIP, including build scripts. Do not include credentials, user data or signing keys. Preview packages are for local testing.
 
 ## Artwork, voices and other content
+
+**Modified 2027-01-13.** Both Windows editions share the same update channel and English setup. This release adds optional character import and revises rendering, menus and playback. The installer includes the four-character base pack and generated English dialogue. The portable edition offers the same content separately. The original inputs and generation sources are in EvilPet-Content-Source.zip alongside EvilPet-Source.zip. Keep both archives available with the binaries. See the generated pack's NOTICE.txt for model provenance and limitations. No songs, original recordings, optional characters or voice models are bundled.
 
 See [the upstream licensing and credits](https://github.com/Weiwei1129/NeuroPet/blob/main/%E6%8E%88%E6%AC%8A%E8%88%87%E4%BE%86%E6%BA%90.md). Paccha and Moneka created the primary sprites. Their sprites and derivative artwork are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). APG is credited for the Neurolings. ChaosFerret's interface illustration is [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). Original illustrations were cropped and scaled upstream. The English pack selects the Windows art and English dialogue from the supplied collection. Retain the pack's individual notices and check each component's redistribution terms before sharing.
 

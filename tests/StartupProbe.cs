@@ -9,6 +9,7 @@ internal static class StartupProbe
     {
         var token = Environment.GetEnvironmentVariable("EVILPET_STARTUP_CHECK");
         if (String.IsNullOrEmpty(token)) return 2;
+        if (File.Exists("fail.txt")) return 1;
         bool stall = File.Exists("stall.txt");
         using (var pulse = EventWaitHandle.OpenExisting(@"Local\EvilPet.Startup." + token))
         {

@@ -7,11 +7,14 @@ namespace NeuroPet.Core.Actions;
 // The dispatcher owns the clock. Every dancer samples the same phase, even at different pet speeds.
 public sealed class DanceClock
 {
+    private readonly Func<double>? _beatSource;
+    public DanceClock() { }
+    internal DanceClock(Func<double> beatSource) => _beatSource = beatSource;
     public static double Seconds => Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency;
     public double Period { get; private set; } = .5;
     private double _zero, _correction, _changed;
     public double At(double time) => (time - _zero) / Period + _correction * Math.Exp(-Math.Max(0, time - _changed) / .35);
-    public double Ahead => At(Seconds) + .07 / Period;
+    public double Ahead => _beatSource?.Invoke() ?? At(Seconds) + .07 / Period;
 
     public bool Follow(PulseEstimate pulse, double now, bool starting)
     {

@@ -57,7 +57,7 @@ public partial class MainWindow
                 var pair = frames.At(t);
                 bool direction = frames.FacesRight(t, right);
                 if (pair.ReadyFrame(direction) is not { } frame) return;
-                image.Source = SpriteFilter.Resolve(frame.Source, _settings.HqxScaling, scale);
+                image.Source = SpriteFilter.Resolve(frame.Source, _settings.HqxScaling, scale, _settings.SmoothScaling);
                 image.RenderTransform = direction && pair.RightIsMirror ? Flip : System.Windows.Media.Transform.Identity;
                 overlay.Width = frame.Width * scale;
                 overlay.Height = frame.Height * scale;

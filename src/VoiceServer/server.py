@@ -157,7 +157,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 threading.Thread(target=watch, daemon=True).start()
 try:
     voice = Voices()
-    for n in voice.who: voice.say(n, '嗨，Neuro。')                 # the first line is slow: get it over with
+    for n in voice.who: voice.say(n, 'Hello, Neuro.')  # Warm the English voice before the first request.
     last = time.time()
     state['ready'] = True
     log('ready after %.1f s, voices: %s, %d MB in memory' % (last - began, ', '.join(voice.who), me.memory_info().rss / 1e6))
