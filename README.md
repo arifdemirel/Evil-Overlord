@@ -2,6 +2,19 @@
 
 **Evil Pet is an unofficial, fan-made Windows remake of [NeuroPet by Weiwei1129 and its contributors](https://github.com/Weiwei1129/NeuroPet).** It adapts the original Java desktop pet into a C# application and builds on NeuroPet's features and character packs. It is not an official NeuroPet release and is not affiliated with or endorsed by the original developers, artists, or Vedal. The original project and its contributors deserve credit for the work this remake builds on. See [distribution and credits](DISTRIBUTION.md) and the original project's [licensing and credits](https://github.com/Weiwei1129/NeuroPet/blob/main/%E6%8E%88%E6%AC%8A%E8%88%87%E4%BE%86%E6%BA%90.md).
 
+## Install on Windows
+
+1. Install the [Microsoft .NET 10 Desktop Runtime for Windows x64](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) if it is not already installed.
+2. From the [latest release](https://github.com/arifdemirel/Evil-Overlord/releases/latest), download **EvilPet-Windows.zip** and **EvilPet-Assets.zip**.
+3. Extract the complete Windows ZIP into a writable folder, such as a folder in Documents. Keep the asset ZIP intact.
+4. Run **quick_start.bat** in the extracted folder. When prompted, select the asset ZIP. The pet opens after setup.
+
+The curated asset pack is for noncommercial use and contains four characters, with simplified cookie and lamp artwork. It does not include audio, accessories, or every original character or photo pose. See the notices inside the pack.
+
+## Updating
+
+For this signed portable release, open **Tools → Updates and assets** on the pet or use the tray menu. When an update is offered, choose to download it, then restart to install. Keep the extracted folder together and continue launching with **quick_start.bat**. Settings and local assets are kept. Earlier offline previews and the separate installer do not automatically move to this update channel.
+
 ## Building and updating Evil Pet
 
 The public source repository is [arifdemirel/Evil-Overlord](https://github.com/arifdemirel/Evil-Overlord). This source-only repository excludes all assets, model weights and private user data. Nothing in the build scripts registers a runner or publishes a release automatically. Preview builds have no update channel and make no update requests. GitHub Actions runs only on manual dispatch from the repository’s default branch. The workflow never runs for pull requests.
