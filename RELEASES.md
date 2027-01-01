@@ -13,6 +13,8 @@ dotnet run --project tools/Release -c Release -- preview arifdemirel/Evil-Overlo
 
 The output contains EvilPet-Windows.zip and EvilPet-Source.zip. Extract the entire Windows ZIP to a writable directory and open quick_start.bat. Setup can download the curated asset ZIP from GitHub and verify its pinned size and SHA-256, or import a ZIP selected offline. It then offers an optional verified Live Voice CPU download. Cancelling asset setup exits without installing a partial pack; the voice download can be skipped or resumed later.
 
+The separate generated voice ZIP is imported through **Tools → Updates and assets** after installing the character pack. It stages only English voices and source notices, retaining existing recordings ahead of generated alternatives. Apply it on restart. The local generator in `tools/generate_voice_pack.py` uses the user's existing voice component and English dialogue files and excludes variable text.
+
 For a local Git checkout using SHA-256 object IDs, the .NET 10 SDK may reject the commit hash in its Source Link task. If that happens, set the process environment variable `EnableSourceLink=false` for the local preview build only. This disables debugger source links, not package/update signing or integrity checks.
 
 ## Ubuntu runner

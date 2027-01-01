@@ -17,6 +17,7 @@ static partial class Program
             throw new InvalidOperationException("Use the isolated setup smoke script.");
         var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var setup = new DistributionWindow(null);
+        string? importedVoice = null;
         Exception? failure = null;
         setup.Loaded += async (_, _) =>
         {
@@ -104,17 +105,52 @@ static partial class Program
             Check(File.Exists(Path.Combine(liveRoot, "voice_engine/python/python.exe")) &&
                 Directory.Exists(Path.Combine(liveRoot, "voice_engine/cpu_voice")), "original voice component downloads, verifies and installs");
         }
+        if (Environment.GetEnvironmentVariable("EVILPET_TEST_VOICE_PACK") is { Length: > 0 } voicePack)
+        {
+            using var existing = new UpdateHost();
+            var import = new DistributionWindow(existing);
+            Exception? voiceFailure = null;
+            import.Loaded += async (_, _) =>
+            {
+                try { await import.Import(voicePack); }
+                catch (Exception ex) { voiceFailure = ex; }
+                finally { import.Close(); }
+            };
+            import.ShowDialog();
+            if (voiceFailure != null) throw voiceFailure;
+            Check(AssetPack.Pending(baseDir), "voice-only ZIP staged in the asset dialog");
+            AssetPack.Apply(baseDir);
+            string manifest = Path.Combine(AssetPack.Root(baseDir), "voice", "en", "manifest.tsv");
+            string[] row = File.ReadLines(manifest).First().Split('\t');
+            var resources = new NeuroPet.Core.PetResources(AssetPack.Root(baseDir));
+            Check(row.Length == 3 && resources.Recording(row[0], row[1]) is { } clip && File.Exists(clip),
+                "installed generated dialogue is found by the app's recording lookup");
+            importedVoice = resources.Recording(row[0], row[1]);
+        }
         var pet = new MainWindow();
         app.MainWindow = pet;
         pet.Show();
         pet.EnableUpdates();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(2) };
-        timer.Tick += (_, _) =>
+        timer.Tick += async (_, _) =>
         {
             timer.Stop();
             try
             {
                 Check(pet.PetImage.Source != null, "freshly installed pet renders");
+                if (importedVoice != null)
+                {
+                    var player = new System.Windows.Media.MediaPlayer { Volume = 0 };
+                    var opened = new TaskCompletionSource<bool>();
+                    player.MediaOpened += (_, _) => opened.TrySetResult(true);
+                    player.MediaFailed += (_, _) => opened.TrySetResult(false);
+                    player.Open(new Uri(importedVoice));
+                    bool ready = await Task.WhenAny(opened.Task, Task.Delay(5000)) == opened.Task && await opened.Task;
+                    Check(ready && player.NaturalDuration.HasTimeSpan, "generated voice opens in the app's media player");
+                    player.Play();
+                    await Task.Delay(200);
+                    player.Close();
+                }
                 using var updates = new UpdateHost();
                 var controls = new DistributionWindow(updates);
                 controls.Show();

@@ -48,6 +48,30 @@ internal static class ReleaseTests
         }
         return result.ToArray();
     }
+
+    private static byte[] VoiceZip(string manifest, bool clip = true, string? extra = null)
+    {
+        using var result = new MemoryStream();
+        using (var zip = new ZipArchive(result, ZipArchiveMode.Create, true))
+        {
+            void Text(string name, string content)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(content);
+            }
+            Text("voice/en/manifest.tsv", manifest);
+            Text("voice/en/NOTICE.txt", "generated notice");
+            if (extra != null) Text(extra, "bad");
+            if (clip)
+            {
+                using var stream = zip.CreateEntry("voice/en/Neuron/abc.wav").Open();
+                var wave = new byte[44];
+                "RIFF"u8.CopyTo(wave); "WAVE"u8.CopyTo(wave.AsSpan(8));
+                stream.Write(wave);
+            }
+        }
+        return result.ToArray();
+    }
     internal static async Task Run()
     {
         string root = Directory.CreateTempSubdirectory("evilpet-release-").FullName;
@@ -131,6 +155,8 @@ internal static class ReleaseTests
             await Reject(() => Stage(files.Skip(1).ToArray()), "incomplete asset pack");
             await Reject(() => Stage(files, new CancellationToken(true)), "cancelled asset import");
             Assert(!AssetPack.Pending(app) && !AssetPack.Ready(app), "failed asset import leaves no pending setup");
+            File.WriteAllBytes(archive, VoiceZip("Neuron\tHello.\tabc.wav\n"));
+            await Reject(() => { AssetPack.Stage(app, archive, null, default); return Task.CompletedTask; }, "voice pack requires existing characters");
             await Stage(files.Select(x => "assets/NeuroPet/" + x).ToArray());
             AssetPack.Apply(app);
             Assert(AssetPack.Ready(app) && !AssetPack.Pending(app), "first-run ZIP setup");
@@ -141,6 +167,31 @@ internal static class ReleaseTests
             Assert(File.ReadAllText(Path.Combine(pack, "songs", "keep.txt")) == "private" &&
                 File.ReadAllText(Path.Combine(app, "settings.json")) == "settings" && updates.Pending,
                 "asset swap preserves local music, settings and app update");
+            string english = Path.Combine(pack, "voice", "en");
+            Directory.CreateDirectory(Path.Combine(english, "Neuron"));
+            File.WriteAllText(Path.Combine(english, "Neuron", "123.wav"), "personal voice");
+            File.WriteAllText(Path.Combine(english, "manifest.tsv"), "Neuron\tHello.\t123.wav\n");
+            File.WriteAllText(Path.Combine(english, "NOTICE.txt"), "prior notice");
+            File.WriteAllBytes(archive, VoiceZip("Neuron\tHello.\tabc.wav\n", clip: false));
+            await Reject(() => { AssetPack.Stage(app, archive, null, default); return Task.CompletedTask; }, "voice manifest missing a clip");
+            File.WriteAllBytes(archive, VoiceZip("Neuron\tHello.\tabc.wav\n", extra: "img/other.png"));
+            await Reject(() => { AssetPack.Stage(app, archive, null, default); return Task.CompletedTask; }, "voice pack cannot replace character assets");
+            File.WriteAllBytes(archive, VoiceZip("Neuron\tHello.\tabc.wav\n"));
+            AssetPack.Stage(app, archive, null, default);
+            Assert(File.ReadAllText(Path.Combine(english, "manifest.tsv")) == "Neuron\tHello.\t123.wav\n", "staged voice import leaves the live voice pack unchanged");
+            AssetPack.Apply(app);
+            string merged = File.ReadAllText(Path.Combine(english, "manifest.tsv"));
+            Assert(merged.Contains("Neuron\tHello.\tabc.wav") && merged.TrimEnd().EndsWith("Neuron\tHello.\t123.wav") &&
+                File.ReadAllText(Path.Combine(english, "Neuron", "123.wav")) == "personal voice" &&
+                File.Exists(Path.Combine(english, "Neuron", "abc.wav")), "voice pack adds clips and preserves existing recording priority");
+            Assert(File.ReadAllText(Path.Combine(english, "NOTICE.txt")) == "prior notice" &&
+                Directory.GetFiles(english, "generated-*-NOTICE.txt").Length == 1 &&
+                File.ReadAllText(Path.Combine(pack, "songs", "keep.txt")) == "private" &&
+                File.ReadAllText(Path.Combine(app, "settings.json")) == "settings", "voice import preserves notices, songs and settings");
+            AssetPack.Stage(app, archive, null, default);
+            AssetPack.Apply(app);
+            Assert(File.ReadAllLines(Path.Combine(english, "manifest.tsv")).Length == 2,
+                "reimporting a voice pack does not duplicate its manifest entries");
         }
         finally { Directory.Delete(root, true); }
     }

@@ -35,7 +35,7 @@
         <Border x:Name="DropArea" AllowDrop="True" DragOver="OnDragOver" Drop="OnDrop" Margin="0,16,0,12" Padding="12,17"
                 Background="#F5EAF1" BorderBrush="#DFC7D7" BorderThickness="1" CornerRadius="8">
             <StackPanel HorizontalAlignment="Center">
-                <Button x:Name="Choose" Content="Choose asset ZIP…" Click="Pick" Background="#63345C" Foreground="White" Margin="0,0,0,5"/>
+                <Button x:Name="Choose" Content="Choose asset or voice ZIP…" Click="Pick" Background="#63345C" Foreground="White" Margin="0,0,0,5"/>
                 <TextBlock Text="or drop the ZIP here" HorizontalAlignment="Center" Foreground="#704760"/>
             </StackPanel>
         </Border>

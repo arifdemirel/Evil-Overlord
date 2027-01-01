@@ -21,7 +21,7 @@ internal partial class DistributionWindow : Window
             Heading.Text = "Updates and assets";
             Build.Text = "App version " + UpdateHost.Version;
             AppSection.Visibility = Visibility.Visible;
-            Description.Text = "Replace character files and dialogue with a trusted EvilPet-Assets.zip. Songs, settings and memories stay in place. Previous artwork is backed up.";
+            Description.Text = "Install a trusted character or voice ZIP. Existing voice recordings are preserved when adding a voice-only pack. Songs, settings and memories stay in place.";
             updates.Changed += RefreshStatus;
         }
         Closing += (_, e) => { if (_import != null) { e.Cancel = true; _import.Cancel(); } };
@@ -79,7 +79,7 @@ internal partial class DistributionWindow : Window
 
     private async void Pick(object sender, RoutedEventArgs args)
     {
-        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Evil Pet asset packs (*.zip)|*.zip", Title = "Choose EvilPet-Assets.zip" };
+        var picker = new Microsoft.Win32.OpenFileDialog { Filter = "Evil Pet asset packs (*.zip)|*.zip", Title = "Choose an Evil Pet asset or voice ZIP" };
         if (picker.ShowDialog(this) == true) await Import(picker.FileName);
     }
 

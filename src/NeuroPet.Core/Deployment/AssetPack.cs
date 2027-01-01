@@ -46,7 +46,7 @@ public static class AssetPack
             return ext is ".png" or ".wav" or ".json" or ".txt" || Path.GetFileName(path) == "LICENSE" ||
                 ext == ".xml" && Path.GetFileName(path) is "actions.xml" or "actions_original.xml" or "behaviors.xml";
         if (path.StartsWith("ui/", StringComparison.Ordinal)) return ext is ".png" or ".ico" or ".txt";
-        if (path.StartsWith("voice/en/", StringComparison.Ordinal)) return ext is ".m4a" or ".wav" or ".tsv";
+        if (path.StartsWith("voice/en/", StringComparison.Ordinal)) return ext is ".m4a" or ".wav" or ".tsv" or ".txt" or ".md";
         if (path.StartsWith("LICENSES/", StringComparison.Ordinal)) return ext is "" or ".txt" or ".md";
         return Groups.Skip(4).Contains(path);
     }
@@ -96,7 +96,11 @@ public static class AssetPack
             if (zip.Entries.Count is 0 or > 30000) throw Invalid();
             string? prefix = Prefixes.FirstOrDefault(pre => zip.Entries.Any(e =>
                 e.FullName.Replace('\\', '/') == pre + "img/Eviling/shime1.png"));
+            bool voiceOnly = prefix == null;
+            if (voiceOnly) prefix = Prefixes.FirstOrDefault(pre => zip.Entries.Any(e =>
+                e.FullName.Replace('\\', '/') == pre + "voice/en/manifest.tsv"));
             if (prefix == null) throw Invalid();
+            if (voiceOnly && !Ready(app)) throw new InvalidDataException("Install the character asset pack before adding voice lines.");
             HashSet<string> paths = new(StringComparer.OrdinalIgnoreCase);
             long total = 0;
             int index = 0, last = -1;
@@ -111,7 +115,8 @@ public static class AssetPack
                 if (name.EndsWith('/')) continue;
                 if (!name.StartsWith(prefix, StringComparison.Ordinal)) throw Invalid();
                 string relative = name[prefix.Length..];
-                if (!Allowed(relative) || !paths.Add(relative) || entry.Length > 32L * 1024 * 1024 ||
+                if (!Allowed(relative) || voiceOnly && !relative.StartsWith("voice/en/", StringComparison.Ordinal) ||
+                    !paths.Add(relative) || entry.Length > 32L * 1024 * 1024 ||
                     (total += entry.Length) > Limit) throw Invalid();
                 string target = Path.Combine(stage, relative);
                 Directory.CreateDirectory(Path.GetDirectoryName(target)!);
@@ -127,8 +132,16 @@ public static class AssetPack
                 }
                 if (remaining != 0) throw Invalid();
             }
-            if (!Complete(stage)) throw Invalid();
-            Validate(stage, token);
+            if (voiceOnly)
+            {
+                ValidateVoice(stage, token);
+                MergeVoice(app, stage, token);
+            }
+            else
+            {
+                if (!Complete(stage)) throw Invalid();
+                Validate(stage, token);
+            }
             token.ThrowIfCancellationRequested();
             string marker = Path.Combine(transaction, "id");
             File.WriteAllText(marker, id);
@@ -139,6 +152,89 @@ public static class AssetPack
         {
             if (!Pending(app)) Directory.Delete(transaction, true);
             throw;
+        }
+    }
+
+    private static void ValidateVoice(string stage, CancellationToken token)
+    {
+        string dir = Path.Combine(stage, "voice", "en");
+        string manifest = Path.Combine(dir, "manifest.tsv");
+        if (!File.Exists(manifest) || new FileInfo(manifest).Length > 4 * 1024 * 1024) throw Invalid();
+        var keys = new HashSet<(string, string)>();
+        var expected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        Span<byte> header = stackalloc byte[12];
+        foreach (string raw in File.ReadLines(manifest))
+        {
+            token.ThrowIfCancellationRequested();
+            string[] row = raw.Split('\t');
+            if (row.Length != 3 || row[0] is not ("Neuron" or "Eviling") || row[1].Length is 0 or > 500 ||
+                row[1].Any(char.IsControl) || !keys.Add((row[0], row[1]))) throw Invalid();
+            string stem = Path.GetFileNameWithoutExtension(row[2]);
+            if (Path.GetFileName(row[2]) != row[2] || stem.Length is < 1 or > 64 || !stem.All(char.IsAsciiHexDigit) ||
+                !row[2].EndsWith(".wav", StringComparison.OrdinalIgnoreCase)) throw Invalid();
+            string file = Path.Combine(dir, row[0], row[2]);
+            if (!expected.Add(Path.GetFullPath(file)) || !File.Exists(file)) throw Invalid();
+            using var input = File.OpenRead(file);
+            if (input.Length < 44 || input.Read(header) != header.Length ||
+                !header[..4].SequenceEqual("RIFF"u8) || !header[8..].SequenceEqual("WAVE"u8)) throw Invalid();
+        }
+        if (keys.Count == 0) throw Invalid();
+        foreach (string file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        {
+            token.ThrowIfCancellationRequested();
+            string relative = Path.GetRelativePath(dir, file).Replace('\\', '/');
+            if (relative is "manifest.tsv" or "NOTICE.txt" or "LICENSE-GPL-3.0.txt") continue;
+            if (relative.StartsWith("SOURCE/", StringComparison.Ordinal) && relative.EndsWith(".txt", StringComparison.Ordinal)) continue;
+            if (!expected.Contains(Path.GetFullPath(file))) throw Invalid();
+        }
+    }
+
+    // Existing voice recordings take precedence. Copy them into the staged
+    // replacement before the atomic swap, leaving the original as a backup.
+    private static void MergeVoice(string app, string stage, CancellationToken token)
+    {
+        string old = Path.Combine(Root(app), "voice", "en");
+        if (!Directory.Exists(old)) return;
+        string target = Path.Combine(stage, "voice", "en");
+        var dirs = new Stack<string>();
+        dirs.Push(old);
+        while (dirs.Count > 0)
+        {
+            string current = dirs.Pop();
+            if (File.GetAttributes(current).HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
+            foreach (string item in Directory.EnumerateFileSystemEntries(current))
+            {
+                token.ThrowIfCancellationRequested();
+                var attributes = File.GetAttributes(item);
+                if (attributes.HasFlag(FileAttributes.ReparsePoint)) throw Invalid();
+                if (attributes.HasFlag(FileAttributes.Directory)) { dirs.Push(item); continue; }
+                string relative = SafePath(Path.GetRelativePath(old, item));
+                if (relative.Equals("manifest.tsv", StringComparison.OrdinalIgnoreCase)) continue;
+                string dest = Path.Combine(target, relative);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                // Keep both the incoming and prior notices when their names collide.
+                if ((relative is "NOTICE.txt" or "LICENSE-GPL-3.0.txt" || relative.StartsWith("SOURCE/", StringComparison.Ordinal)) && File.Exists(dest))
+                    File.Move(dest, Path.Combine(Path.GetDirectoryName(dest)!, "generated-" + Guid.NewGuid().ToString("N") + "-" + Path.GetFileName(dest)));
+                File.Copy(item, dest, true);
+            }
+        }
+        string existing = Path.Combine(old, "manifest.tsv");
+        if (!File.Exists(existing)) return;
+        string manifest = Path.Combine(target, "manifest.tsv");
+        var incoming = File.ReadLines(manifest).Select(line => line.Split('\t')).Where(row => row.Length == 3)
+            .ToDictionary(row => (row[0], row[1]), row => Path.GetFileNameWithoutExtension(row[2]));
+        using var output = new StreamWriter(manifest, append: true);
+        foreach (string line in File.ReadLines(existing))
+        {
+            token.ThrowIfCancellationRequested();
+            string[] row = line.Split('\t');
+            if (row.Length != 3 || row[0] is not ("Neuron" or "Eviling")) continue;
+            string name = Path.GetFileNameWithoutExtension(row[2]);
+            if (name.Length == 0 || !name.All(char.IsAsciiHexDigit)) continue;
+            if (incoming.TryGetValue((row[0], row[1]), out string? generated) &&
+                name.Equals(generated, StringComparison.OrdinalIgnoreCase)) continue;
+            if (File.Exists(Path.Combine(old, row[0], name + ".wav")) || File.Exists(Path.Combine(old, row[0], name + ".m4a")))
+                output.WriteLine(line);
         }
     }
 
