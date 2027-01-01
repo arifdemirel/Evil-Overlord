@@ -25,6 +25,8 @@ jobs:
     env:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
       DOTNET_NOLOGO: '1'
+      # The SDK's Source Link task rejects this repository's SHA-256 object IDs.
+      EnableSourceLink: 'false'
       RELEASE_VERSION: ${{ inputs.version }}
       MODE: ${{ inputs.mode }}
       RELEASE_REPO: ${{ vars.EVILPET_RELEASE_REPOSITORY || github.repository }}
