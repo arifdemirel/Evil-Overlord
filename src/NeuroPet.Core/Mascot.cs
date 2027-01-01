@@ -256,13 +256,13 @@ public sealed class Mascot : IGround
         _action = new StayAction(_frames["stay"], 2);
         _action.Start();
         foreach (string key in moves) _frames[key] = clips.GetValueOrDefault(key);
-        // Front-load only common motion and direct input. Special clips can be
-        // hundreds of decoded PNGs, so schedule those only when actually used.
+        // Warm only the first frame of common motion at startup. Full action
+        // sequences are preloaded by PrepareCurrentAction when they are used.
         string[] common = ["stay", "walk", "fall", "land", "drag", "pat", "sit", "approach"];
         var framesToWarm = common.Select(key => _frames[key]).OfType<FrameSet>().Distinct().ToArray();
         _ = Task.Run(() =>
         {
-            foreach (var pair in framesToWarm.SelectMany(set => set.Frames).Distinct())
+            foreach (var pair in framesToWarm.Select(set => set.Frames.FirstOrDefault()).OfType<ImagePair>().Distinct())
             {
                 if (Volatile.Read(ref _preloadVersion) != preloadVersion) return;
                 pair.Preload();
